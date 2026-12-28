@@ -13,6 +13,18 @@ const QUESTION = '总结最近一个月的学习重点';
 const CLOCK = '2026-09-06T04:05:06.000Z';
 const OPTIONS = { now: CLOCK, timeZone: 'Asia/Shanghai' };
 
+test('口语中的“这周学的”按学习回顾处理，普通技术问题和文件操作仍然分开', () => {
+  const request = '帮我回顾这周学的投机解码、显存与 KV Cache、CUDA 分块与注意力。这三篇各有什么容易记错的地方？';
+  const review = createLearningReview(request, OPTIONS);
+  assert.equal(review.label, '本周');
+  assert.equal(review.startInclusive, '2026-08-30T16:00:00.000Z');
+  assert.equal(review.endInclusive, CLOCK);
+  assert.equal(createLearningReview('总结一下昨天我学到的内容', OPTIONS).label, '昨天');
+  for (const query of ['这周学的投机解码有什么优点？', '帮我回顾这周新增的笔记', '总结这周物理学的进展']) {
+    assert.equal(createLearningReview(query, OPTIONS), null);
+  }
+});
+
 test('个人学习回顾确定自然月窗口，拒绝公有研究与文件修改问题', () => {
   const review = createLearningReview(QUESTION, OPTIONS);
   assert.equal(review.scope, 'all');

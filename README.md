@@ -1,6 +1,8 @@
 <p align="center">
-  <a href="docs/assets/second-mind-hero.png"><img src="docs/assets/second-mind-hero.png" alt="Second Mind · 紫色星空中的猫头鹰与笔记" width="820"></a>
+  <a href="docs/review-workflow.md"><img src="docs/assets/share-zh.jpg" width="790" alt="问自己的笔记，点开看原文。示例问题是投机解码能否缩短首字等待。"></a>
 </p>
+
+<p align="center"><a href="docs/device-link.md">在手机或另一台电脑上使用 · 设备配对指南</a></p>
 
 <p align="center"><strong>在自己的笔记里提问，沿着引文核对原文。</strong></p>
 
@@ -23,6 +25,10 @@
 </p>
 
 Second Mind 是面向单管理员的自托管 Obsidian 工作台。Claude Agent SDK 在所选知识库中检索和读取笔记。日记、计划和随心记先生成草稿，经你确认后才写回 Vault。
+
+**“让 AI 总结长文时，等第一个字特别慢。开投机解码有用吗？”** 在工作台连接模型，向[三篇示例笔记](desktop/review-notes/zh/)提问，点开引文，追问，再把问答和出处一起保存。也可以在本开发分支执行 `npm ci` 和 `npm run demo:review`，[回放实测问答、核对引文并导出学习卡片](docs/review-workflow.md)。回放无需密钥。公开安装包已有 AI 问答，暂未包含这套示例、保存问答和卡片导出。
+
+[2 分 48 秒完整演示](docs/assets/videos/full-tour.mp4) · [20 秒手机演示](docs/assets/videos/quick-look.mp4) · [45 秒普通话问答版](docs/assets/videos/review-zh.mp4) · [设备连接与模型切换](docs/device-link.md) · [读三篇示例](desktop/review-notes/zh/) · [选择 Pi Agent 或 Claude SDK 安装包](https://kygoyuan2004.github.io/Second-Mind/download/)
 
 ![真实问答示例，学习回顾区分已完成的基线和待确认的复现，并附上笔记来源](docs/assets/second-mind-qa.png)
 
@@ -77,7 +83,7 @@ Windows 11 x64 已实测本地与远程问答，Windows 10 x64 桌面安装待�
 ## 核心能力
 
 - **检索与原文定位**　用关键词、语义或混合检索找到笔记，点击搜索结果或回答引用即可定位到原文段落。
-- **普通与深度问答**　普通问答最多 20 轮、10 分钟。深度问答最多 50 轮、30 分钟，必要时可调用最多两个只读子 Agent。刷新后可从历史记录重开对话，重启后可续接 SDK 会话。
+- **普通与深度问答**　Second Mind 对提问次数不设上限。处理单个问题时，普通模式最多执行 20 轮模型推理、用时 10 分钟，深度模式最多执行 50 轮、用时 30 分钟，必要时可调用最多两个只读子 Agent。刷新后可从历史记录重开对话，重启后可续接 SDK 会话。
 - **回顾学习**　按指定日期先列出候选笔记，再读原文。回顾区分已完成、进行中和计划，并说明哪些材料尚未覆盖。
 - **草稿确认写入**　日记、计划、随心记和视频笔记先生成 **Markdown 草稿**。可编辑正文、勾选计划事项，确认后才写入 Vault 并将选中事项加入对应日期的安排。保存时检查并发修改，覆盖已有笔记前保留恢复副本。
 - **多模态附件**　Qwen 3.8 Max 支持图片和 PDF。音视频可在本地转写，视频还可提取关键帧供模型分析。

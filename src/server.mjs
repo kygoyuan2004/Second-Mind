@@ -1,3 +1,5 @@
+import { createDeviceLink } from './device-link.mjs';
+import { inventoryError, isInventoryRequest } from './original/knowledge-inventory.mjs';
 import { StudyPlanStore } from './original/study-plan-store.mjs';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -214,9 +216,10 @@ async function serveStatic(req, res, publicDir, pathname, createReadStream = fs.
   let decoded;
   try { decoded = decodeURIComponent(pathname); }
   catch { throw httpError(400, 'URL is invalid.', 'INVALID_URL'); }
-  // The migrated deployment has no Yuan Drive/Home shell.  Serve the original
-  // Second Mind knowledge page directly at the service root instead.
-  const relative = decoded === '/' ? 'knowledge.html' : decoded.replace(/^\/+/, '');
+  // Bookmarks and proxies may request index.html explicitly. Keep the
+  // workspace, query parameters and in-page links identical for both URLs.
+  const file = decoded.replace(/^\/+/, '');
+  const relative = decoded === '/' || file === 'index.html' ? 'knowledge.html' : file;
   if (!relative || relative.split('/').some((part) => !part || part === '.' || part === '..' || part.startsWith('.'))) {
     throw httpError(404, 'Page not found.', 'NOT_FOUND');
   }
@@ -688,6 +691,15 @@ export async function createApp(configInput, dependencies = {}) {
     return schedule;
   }
 
+  const deviceLink = createDeviceLink({
+    desktop: Boolean(config.auth.desktopToken), resolve: resolveKnowledgeContext, error: httpError,
+    createTask: async (context, peerId, input) => {
+      if (!knowledgeBaseHub) return context.manager.createTask(peerId, input);
+      const created = await knowledgeBaseHub.createTask(context.knowledgeBaseId, peerId, input);
+      return created.result;
+    },
+  });
+
   const desktopActivity = { active: 0, closing: false };
   const server = http.createServer(async (req, res) => {
     let trackedDesktopOperation = false;
@@ -719,6 +731,7 @@ export async function createApp(configInput, dependencies = {}) {
         });
       }
 
+      if (!config.auth.desktopToken && pathname.startsWith('/link/')) return await deviceLink.serve(req, res);
       if (pathname.startsWith('/api/')) requireWriteGuard(req);
 
       if (pathname === '/api/login' && req.method === 'POST') {
@@ -729,6 +742,7 @@ export async function createApp(configInput, dependencies = {}) {
         });
       }
       if (pathname === '/api/logout' && req.method === 'POST') {
+        if (sessions.user(req)?.role === 'admin') deviceLink.stop();
         return json(res, 200, { ok: true }, { 'Set-Cookie': sessions.clearCookie() });
       }
       if (pathname === '/api/session' && req.method === 'GET') {
@@ -748,6 +762,13 @@ export async function createApp(configInput, dependencies = {}) {
 
       const user = pathname.startsWith('/api/') ? sessions.require(req) : null;
       const userId = user?.id;
+
+      if (pathname === '/api/knowledge/device-link' && req.method === 'POST') {
+        requireAdministrator(user);
+        const body = await readJson(req, 8192);
+        if (!body || typeof body.action !== 'string') throw httpError(400, '请选择连接操作。');
+        return json(res, 200, await deviceLink.manage(body, requestKnowledgeBaseId(url), req.headers.origin));
+      }
 
       if (pathname === '/api/admin/knowledge-bases' && req.method === 'GET') {
         requireAdministrator(user);
@@ -1300,6 +1321,11 @@ export async function createApp(configInput, dependencies = {}) {
         const body = await readJson(req, config.limits.jsonBodyBytes);
         const requestedKnowledgeBaseId = requestKnowledgeBaseId(url, body);
         const { knowledgeBaseId: _knowledgeBaseId, ...taskBody } = body;
+        // An explicit file-list action must never fall through to a paid model,
+        // even if another tab has just configured one.
+        if (taskBody.requireInventory === true && !isInventoryRequest(taskBody)) {
+          throw inventoryError('请只描述清单范围，例如「列出上周修改的笔记」。按内容查找请用「搜原文」。');
+        }
         if(pathname.endsWith('/inventories')) {
           for(const key of ['root','path','cwd']) if(Object.hasOwn(body,key)) throw httpError(400,'根目录由服务器决定。');
           Object.assign(taskBody,{kind:'qa',prompt:body.prompt || '文件清单',inventory:{scope:body.scope,start:body.start,end:body.end,timeZone:body.timeZone,allTime:body.allTime}});
@@ -1345,6 +1371,16 @@ export async function createApp(configInput, dependencies = {}) {
         const retry = /^operations\/([a-f0-9-]{36})\/retry$/.exec(route);
         if (retry && req.method === 'POST') return json(res, 200, await schedule.retry(userId, retry[1]));
         throw httpError(404, '日程操作不存在。', 'PLAN_ROUTE_NOT_FOUND');
+      }
+      const draftImage = /^\/api\/knowledge\/drafts\/([a-f0-9-]{36})\/images\/(0|[1-9]\d{0,2})$/i.exec(pathname);
+      if (draftImage && ['GET', 'HEAD'].includes(req.method)) {
+        const context = resolveKnowledgeContext(requestKnowledgeBaseId(url));
+        const { type, bytes } = await context.store.readDraftImage(userId, draftImage[1], Number(draftImage[2]));
+        res.writeHead(200, {
+          ...securityHeaders(), 'Content-Type': type, 'Content-Length': bytes.length,
+          'Cache-Control': 'private, no-store', 'Cross-Origin-Resource-Policy': 'same-origin',
+        });
+        return res.end(req.method === 'HEAD' ? undefined : bytes);
       }
       const draftMatch = /^\/api\/knowledge\/drafts\/([^/]+)(?:\/(save|schedule-preview))?$/.exec(pathname);
       if (draftMatch) {
@@ -1413,11 +1449,13 @@ export async function createApp(configInput, dependencies = {}) {
       if (trackedDesktopOperation) desktopActivity.active -= 1;
     }
   });
+  server.once('close', deviceLink.close);
   server.requestTimeout = 180_000;
   server.headersTimeout = 65_000;
   server.keepAliveTimeout = 5_000;
   return {
     server,
+    deviceLink,
     desktopActivity,
     config,
     manager,
@@ -1459,6 +1497,7 @@ export async function startServer(options = {}) {
     app = await createApp(config, options.dependencies);
     server.removeListener('request', initializing);
     for (const listener of app.server.listeners('request')) server.on('request', listener);
+    server.once('close', app.deviceLink.close);
   } catch (error) {
     await new Promise((resolve) => server.close(resolve));
     throw error;
@@ -1474,6 +1513,7 @@ const launchedDirectly = process.argv[1] && import.meta.url === pathToFileURL(pa
 if (launchedDirectly) {
   import('./bootstrap.mjs').then(({ startApplication }) => startApplication()).then((app) => {
     const close = async () => {
+      app.deviceLink?.close();
       if (app.knowledgeBaseHub) await app.knowledgeBaseHub.close();
       else await app.manager.close();
       await new Promise((resolve) => app.server.close(resolve));

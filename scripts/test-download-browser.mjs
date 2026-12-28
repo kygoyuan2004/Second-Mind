@@ -4,8 +4,9 @@ import { createReadStream } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { once } from 'node:events';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 import { SITE_BASE, SITE_OUTPUT, buildSite } from './site-build.mjs';
+import { verifyReviewJourneys } from './test-review-browser.mjs';
 import { validateExternalLinks } from './site-link-check.mjs';
 import { allReleases, checkReleaseManifest } from './download-page.mjs';
 
@@ -19,9 +20,21 @@ const server = http.createServer(async (req, res) => {
   if (!filename.startsWith(SITE_OUTPUT + path.sep)) { res.writeHead(403).end(); return; }
   const stat = await fs.stat(filename).catch(() => null);
   if (!stat?.isFile()) { res.writeHead(404).end(); return; }
-  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png':'image/png' };
-  res.writeHead(200, { 'content-type': types[path.extname(filename)] || 'application/octet-stream' });
-  createReadStream(filename).pipe(res);
+  const types = {
+    '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
+    '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg',
+    '.mp4': 'video/mp4', '.vtt': 'text/vtt', '.zip': 'application/zip',
+  };
+  const headers = { 'content-type': types[path.extname(filename)] || 'application/octet-stream', 'accept-ranges': 'bytes' };
+  const range = /^bytes=(\d+)-(\d*)$/u.exec(req.headers.range || '');
+  const start = range ? Number(range[1]) : 0;
+  const end = range?.[2] ? Math.min(Number(range[2]), stat.size - 1) : stat.size - 1;
+  if (start > end) { res.writeHead(416).end(); return; }
+  if (range) headers['content-range'] = `bytes ${start}-${end}/${stat.size}`;
+  res.writeHead(range ? 206 : 200, { ...headers, 'content-length': end - start + 1 });
+  const stream = createReadStream(filename, { start, end });
+  res.on('close', () => stream.destroy());
+  stream.pipe(res);
 });
 const live = process.argv.includes('--live');
 let origin = 'https://kygoyuan2004.github.io';
@@ -70,6 +83,20 @@ async function verifyCommand(page, block, expected, js) {
 let browser;
 try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.SECOND_MIND_TEST_CHROME || undefined });
+  if (!live) {
+    await verifyReviewJourneys(browser, origin, release);
+    if (process.argv.includes('--all-engines')) {
+      for (const engine of [firefox, webkit]) {
+        const alternate = await engine.launch({ headless: true });
+        try {
+          console.log(engine.name(), alternate.version());
+          await verifyReviewJourneys(alternate, origin, release);
+        } finally {
+          await alternate.close();
+        }
+      }
+    }
+  }
   for (const lang of ['zh', 'en']) {
     const home = SITE_BASE + (lang === 'en' ? 'en/' : '');
     for (const width of [1440, 390, 360]) {
@@ -79,8 +106,15 @@ try {
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.goto(origin + home);
+        if (!live) {
+          const lines = await page.locator('#hero-title').evaluate(async title => {
+            await document.fonts.ready;
+            return Math.round(title.getBoundingClientRect().height / parseFloat(getComputedStyle(title).lineHeight));
+          });
+          assert.equal(lines, 2, 'The opening headline should fit on two lines at ' + width + 'px.');
+        }
         const cta = page.locator('#hero .button.primary');
-        assert.equal((await cta.innerText()).trim(), lang === 'en' ? 'Download & Try' : '下载尝试');
+        assert.equal((await cta.innerText()).trim(), lang === 'en' ? 'Download' : '下载应用');
         assert.equal(await page.locator('a[href="#quickstart"]').count() > 0, true);
         await tabTo(page, cta);
         await page.keyboard.press('Enter');
@@ -193,7 +227,7 @@ try {
         await page.keyboard.press('Tab');
         assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), '#main');
         await page.keyboard.press('Enter');
-        assert.ok(page.url().endsWith('#main'));
+        await page.waitForURL(url => url.hash === '#main', { timeout: 5000 });
         assert.deepEqual(errors, []);
         if (process.env.SITE_PREVIEW_SHOTS && lang === 'zh') {
           const folder = path.resolve(process.env.SITE_PREVIEW_SHOTS);

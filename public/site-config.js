@@ -1,1 +1,1 @@
-window.SITE_CONFIG = { name: 'Second Mind', initials: 'SM' };
+window.SITE_CONFIG = { name: 'Second Mind' };

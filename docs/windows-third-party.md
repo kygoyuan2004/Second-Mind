@@ -4,6 +4,8 @@
 
 | 组件 | 版本 | 原始项目及许可 |
 | --- | --- | --- |
+| TweetNaCl.js | 1.0.3 | [tweetnacl-js](https://github.com/dchest/tweetnacl-js)，Unlicense |
+| QR Code Generator | 2.0.4 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)，MIT |
 | Node.js | 22.22.0 | [nodejs.org](https://nodejs.org/en/about/previous-releases)，MIT 及其第三方许可，`runtime/node/LICENSE` |
 | CPython Windows embedded | 3.12.10 | [python.org](https://www.python.org/downloads/release/python-31210/)，PSF，`runtime/python/LICENSE.txt` |
 | FFmpeg essentials | 8.1.2 | [Gyan 构建](https://www.gyan.dev/ffmpeg/builds/)、[FFmpeg 源码](https://ffmpeg.org/releases/)，保留 `runtime/ffmpeg` 中 GPL 及构建说明 |

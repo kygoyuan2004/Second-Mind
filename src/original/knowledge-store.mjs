@@ -548,7 +548,10 @@ export class KnowledgeStore {
         if (normalizedHeading.includes(term)) score += 10;
         if (normalizedContent.includes(term)) score += 3;
       }
-      const hit = contentMatchedTerms.length ? firstKeywordPassage(content, contentMatchedTerms, lookup?.inNotes) : null;
+      // Headings already label the search result. Show a matching body line
+      // as evidence when possible, keeping a heading-only match as a fallback.
+      const preferBody = extension === '.md' || lookup?.inNotes;
+      const hit = contentMatchedTerms.length ? firstKeywordPassage(content, contentMatchedTerms, preferBody) : null;
       const headings = hit && extension === '.md' ? passageHeadings(content, hit.line) : [];
       const passage = hit && { path: relative, line: hit.line, headings, quote: hit.quote };
       results.push({

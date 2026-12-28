@@ -76,7 +76,7 @@ export function renderDownload(manifest, locale) {
     const arch = file.os === 'macos' ? (file.arch === 'arm64' ? 'Apple Silicon (arm64)' : 'Intel (x64)') : file.arch;
     const name = nameFor(edition) + ' · ' + arch + ' ' + file.format;
     if (!file.sha256) return `<span class="download-pending">${escape(name)} · ${t('发行验收中','In release testing')}</span>`;
-    return `<a class="button download-file" href="${escape(file.url)}">${escape(name)} <span aria-hidden="true">↓</span></a>`;
+    return `<a class="button download-file" href="${escape(file.url)}" data-build="${escape([edition.id, file.os, file.arch, file.format].join('-'))}" data-version="v${edition.version}" data-size="${Math.round(file.bytes / 1_000_000)} MB">${escape(name)} <span aria-hidden="true">↓</span></a>`;
   }
   function platformCell(edition, os, platformHeading = false) {
     const key = edition.id;
@@ -149,24 +149,51 @@ ${releaseLinks(preview)}
 <title>${title} | ${t('桌面安装包和 Docker 指引','Desktop installers and Docker')}</title>
 <meta name="description" content="${escape(description)}"><link rel="canonical" href="${origin + here}">
 <link rel="alternate" hreflang="zh-CN" href="${origin + base}download/"><link rel="alternate" hreflang="en" href="${origin + base}en/download/"><link rel="alternate" hreflang="x-default" href="${origin + base}download/">
-<meta property="og:type" content="website"><meta property="og:site_name" content="Second Mind"><meta property="og:locale" content="${t('zh_CN','en_US')}"><meta property="og:title" content="${title}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${origin + here}"><meta property="og:image" content="${origin + base}assets/second-mind-qa.png"><meta property="og:image:alt" content="${t('Second Mind 知识问答界面','The Second Mind knowledge workspace')}"><meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Second Mind"><meta property="og:locale" content="${t('zh_CN','en_US')}"><meta property="og:title" content="${title}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${origin + here}"><meta property="og:image" content="${origin + base}assets/share-${zh ? 'zh' : 'en'}.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/jpeg"><meta name="twitter:card" content="summary_large_image"><meta property="og:image:alt" content="${t('Second Mind · 问自己的笔记，点开看原文。','Second Mind · Ask your notes. Check the source.')}"><meta name="color-scheme" content="light dark">
 <link rel="icon" href="${base}favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${base}styles.css"><script src="${base}site.js" defer></script>
 </head>
 <body class="download-page">
 <a class="skip-link" href="#main">${t('跳到主要内容','Skip to content')}</a>
-<header><nav class="shell nav" aria-label="${t('主导航','Main navigation')}"><a class="brand" href="${home}"><span class="mark" aria-hidden="true">SM</span><strong>Second Mind</strong></a>
+<header><nav class="shell nav" aria-label="${t('主导航','Main navigation')}"><a class="brand" href="${home}"><img class="mark" width="32" height="32" src="${base}favicon.svg" alt="Second Mind" aria-hidden="true"><strong>Second Mind</strong></a>
 <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-links">${t('菜单','Menu')} ☰</button><div class="nav-links" id="nav-links">
-<a href="${home}">${t('首页','Home')}</a><a href="#downloads">${t('下载','Downloads')}</a><a href="#install-docker">Docker</a><a href="#checksums">${t('校验文件','Checksums')}</a><a href="${other}" hreflang="${t('en','zh-CN')}" lang="${t('en','zh-CN')}">${t('English','中文')}</a></div></nav></header>
+<a href="${home}">${t('首页','Home')}</a><a class="try-link" href="${home}try/">${t('免安装体验','Try in browser')}</a><a href="#downloads">${t('下载','Downloads')}</a><a href="#install-docker">Docker</a><a href="#checksums">${t('校验文件','Checksums')}</a><a href="${other}" hreflang="${t('en','zh-CN')}" lang="${t('en','zh-CN')}">${t('English','中文')}</a></div></nav></header>
 <main id="main" class="shell downloads">
 <section class="download-hero" data-sync-key="download-hero" aria-labelledby="page-title"><div><h1 id="page-title">${t('下载','Download')} <span>Second Mind</span></h1>
-<p>${t('已有 Anthropic Messages 接口，可以选择 Claude SDK 版。','Choose Claude SDK if you use an Anthropic Messages endpoint.')}</p>
-<p>${t('Pi Agent 版还支持 OpenAI Chat Completions，提供同轮并发检索、逐行引用核验和阅读覆盖记录。','Pi Agent also supports OpenAI Chat Completions, parallel searches in a single turn, line-verified citations and reading coverage.')}</p>
+<p>${t('第一次用，建议选 <strong>Pi Agent 正式版</strong>。支持 macOS、Windows 和 Linux，可接 OpenAI Chat Completions 或 Anthropic Messages。','New to Second Mind? Start with <strong>Pi Agent stable</strong> on macOS, Windows or Linux. It supports OpenAI Chat Completions and Anthropic Messages.')}</p>
+<p>${t('已有 Claude SDK 工作流，可继续用 <strong>Claude SDK 正式版</strong>。两版都支持 Docker。','Keeping an existing Claude SDK setup? Choose <strong>Claude SDK stable</strong>. Both editions support Docker.')}</p>
 <a class="text-link" href="${compare}">${t('比较两个版本的功能','Compare edition features')} ↗</a></div>
-<div class="owl-window"><img src="${base}assets/second-mind-hero.png" width="1672" height="941" alt="${t('Second Mind 的猫头鹰在星空书桌前整理笔记','The Second Mind owl sorting notes at a starlit desk')}"></div></section>
+<div class="edition-picker interactive">
+  <h2>${t('选一个安装包','Find your installer')}</h2>
+  <label for="target-device">${t('我的设备','My device')}</label>
+  <select id="target-device">
+    <option value="">${t('请选择系统和芯片','Choose system and chip')}</option>
+    <option value="windows-x64-.exe">Windows 10 / 11 · x64</option>
+    <option value="macos-arm64-.dmg">macOS 14+ · Apple Silicon</option>
+    <option value="macos-x64-.dmg">macOS 14+ · Intel</option>
+    <option value="linux-amd64-.deb">Debian / Ubuntu · x64 (.deb)</option>
+    <option value="linux-x64-.AppImage">Linux · x64 (.AppImage)</option>
+    <option value="docker">Docker · amd64 / arm64</option>
+  </select>
+  <label for="target-edition">${t('使用偏好','Preference')}</label>
+  <select id="target-edition">
+    <option value="pi">${t('首次安装 / OpenAI 兼容','First install / OpenAI')}</option>
+    <option value="claude">${t('沿用 Claude SDK','Keep using Claude SDK')}</option>
+  </select>
+  <div class="install-choice" aria-live="polite">
+    <a class="button primary" id="suggested-file" href="#downloads">${t('查看所有正式版','See all stable releases')}</a>
+    <p id="choice-help">${t('选择设备后会显示正式版链接。','Choose a device to find a stable build.')}</p>
+  </div>
+</div>
+</section>
+<aside class="download-try">
+  <p>${t('先看 AI 检索和引用，再选安装包。公开版已有 AI 问答，暂未包含新的摘录回顾。','Explore an AI answer before installing. Public releases support AI Q&amp;A. The new review feature is still in development.')}</p>
+  <a href="${home}try/">${t('免安装体验','Try in browser')} →</a>
+</aside>
 <nav id="downloads" class="platform-jump" aria-label="${t('选择操作系统','Choose your platform')}">${platforms.map(os => `<a href="#${os}">${labels[os]} ↓</a>`).join('')}${preview ? '<a class="preview-jump" href="#pi-preview">' + previewTitle + '</a>' : ''}</nav>
 ${sections}
 ${previewSection}
 <section id="first-open" class="download-detail" data-sync-key="first-open"><h2>${t('首次打开桌面版','Opening a desktop app')}</h2>
+<p>${t('解压示例库，在桌面版选择 Second-Mind-Demo 文件夹。连接模型后问“等第一个字特别慢，开投机解码有用吗？”，点引用核对原文。','Unzip the sample vault. Open the Second-Mind-Demo folder in the desktop app, connect a model and ask “Can speculative decoding reduce the wait for my first token?” Follow a citation to check the answer.')} <a download href="${base}assets/second-mind-demo-${zh ? 'zh' : 'en'}.zip">${t('下载示例库（ZIP）','Download sample vault (ZIP)')}</a></p>
 <h3>macOS · Pi Agent</h3><p>${t('先用下方 SHA-256 清单校验 DMG。打开映像，把 Second Mind Pi.app 拖入「应用程序」。如果提示无法验证开发者或应用已损坏，重新核对哈希后，前往「系统设置 → 隐私与安全性 → 仍要打开」。也可对这一个已核验的应用使用下列命令。','Verify the DMG against the SHA-256 list below, then drag Second Mind Pi.app to Applications. If macOS reports an unidentified developer or a damaged app, recheck the hash, then choose System Settings → Privacy &amp; Security → Open Anyway. The following command also applies to this verified app alone.')}</p>
 ${snippet(t('终端 · 首次打开','Terminal · First launch'),quarantine)}
 <h3>Windows · SmartScreen</h3><p>${t('两版的 Windows 安装包均未签名。请先核对 SHA-256。若 SmartScreen 提示未知发布者，确认来源后可选「更多信息」再选「仍要运行」。','Both Windows installers are unsigned. Verify the SHA-256 first. If SmartScreen reports an unknown publisher, confirm the source, choose More info, then Run anyway.')}</p></section>

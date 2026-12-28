@@ -57,9 +57,10 @@ function render(state) {
   snapshot = state;
   const prefs = state.preferences || { vaults: [], connections: [] };
   const connection = prefs.connections.find((item) => item.id === state.connectionId);
-  byId('mode-label').textContent = state.mode === 'remote' ? `远程 · ${connection?.name || '服务器'}` : state.mode === 'local' ? '本机工作区' : '选择工作区';
+  byId('mode-label').textContent = state.mode === 'remote' ? `远程 · ${connection?.name || '服务器'}` : state.mode === 'paired' ? '临时连接' : state.mode === 'local' ? '本机工作区' : '选择工作区';
   byId('connection-warning').hidden = state.mode !== 'remote' || !connection?.trustedHttp;
   byId('home').hidden = !state.home;
+  document.body.classList.toggle('workspace-active', !state.home);
   const labels = { stopped: '本机后台未启动', starting: '本机后台启动中', ready: state.backend.busy ? '本机任务运行中' : '本机后台运行中', stopping: '本机后台停止中', failed: '本机后台异常' };
   const status = labels[state.backend.state] || '正在读取状态';
   byId('toolbar-status').textContent = state.operation || status;
@@ -68,6 +69,9 @@ function render(state) {
   byId('error-message').hidden = !state.error;
   byId('operation-message').textContent = state.operation || '';
   byId('operation-message').hidden = !state.operation;
+  byId('host-devices').hidden = byId('host-hint').hidden = !prefs.vaults.length;
+  byId('back-device').hidden = !state.hasPairedView;
+  if (prefs.connections.length && listsFingerprint == null) document.querySelector('.server-details').open = true;
   byId('vault-empty').hidden = prefs.vaults.length > 0;
   byId('choose-vault-button').textContent = prefs.vaults.length ? '添加知识库文件夹' : '选择知识库文件夹';
   byId('version').textContent = `Second Mind ${state.version}`;
@@ -75,6 +79,7 @@ function render(state) {
   for (const element of document.querySelectorAll('button')) element.disabled = Boolean(state.operation);
   byId('use-local-button').disabled ||= prefs.vaults.length === 0;
   byId('choose-vault-button').disabled ||= state.backend.busy;
+  byId('create-demo-button').disabled ||= state.backend.busy || prefs.vaults.length > 0;
   for (const element of document.querySelectorAll('.remove-vault')) element.disabled ||= state.backend.busy;
   byId('restart-button').disabled ||= prefs.vaults.length === 0 || state.backend.busy || ['starting', 'stopping'].includes(state.backend.state);
   byId('reload-button').disabled ||= !state.mode;
@@ -109,6 +114,7 @@ async function refreshMedia() {
 
 byId('home-button').addEventListener('click', () => void act(() => api.showHome()));
 byId('connections-button').addEventListener('click', () => void act(() => api.showHome()));
+byId('create-demo-button').addEventListener('click', () => void act(() => api.createDemo()));
 byId('choose-vault-button').addEventListener('click', () => void act(() => api.chooseVault()));
 byId('use-local-button').addEventListener('click', () => void act(() => api.useLocal()));
 byId('restart-button').addEventListener('click', () => void act(() => api.restartBackend()));
@@ -120,6 +126,16 @@ byId('prepare-media-button').addEventListener('click', () => void act(async () =
 }));
 byId('reload-button').addEventListener('click', () => void act(() => api.reloadPage()));
 byId('quit-button').addEventListener('click', () => void act(() => api.quit()));
+byId('host-devices').addEventListener('click', () => void act(() => api.hostDevices()));
+byId('back-device').addEventListener('click', () => void act(() => api.joinDevice()));
+byId('device-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (snapshot?.operation) return;
+  void act(async () => {
+    await api.joinDevice(byId('device-address').value.trim());
+    byId('device-form').reset();
+  });
+});
 byId('connection-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (snapshot?.operation) return;

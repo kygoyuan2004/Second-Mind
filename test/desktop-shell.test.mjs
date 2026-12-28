@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { sameOrigin, allowedFrameUrl, authenticatedHeaders, validateRemoteUrl, canOpenExternal, isTrustedShellSender } from '../desktop/security.mjs';
 import { makeConnection, connectionPartition } from '../desktop/connections.mjs';
+import { createDemoVault, demoFiles, demoFolder } from '../desktop/demo-vault.mjs';
 import { Preferences, authorizeVault, sanitizePreferences } from '../desktop/preferences.mjs';
 
 test('desktop credentials only reach the exact local origin and controlled page', () => {
@@ -98,4 +99,25 @@ test('native directory authorization refuses whole volumes and directory links',
   await assert.rejects(authorizeVault(path.join(actual, 'nested'), [parentGrant]), /互相包含/);
   await assert.rejects(authorizeVault(actual, [], { stateRoot: path.join(actual, 'state') }), /私有数据/);
   await assert.rejects(authorizeVault(path.parse(root).root), /整块磁盘/);
+});
+
+test('desktop sample is a separate three-note Vault and never overwrites an existing folder', async t => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'sm-demo-')));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const stateRoot = path.join(dir, 'state');
+  await fs.mkdir(stateRoot);
+  await assert.rejects(createDemoVault(stateRoot, { stateRoot }), /数据目录/u);
+  const original = path.join(dir, '我的笔记');
+  await fs.mkdir(path.join(original, '.obsidian'), { recursive: true });
+  await fs.mkdir(path.join(original, '子目录'));
+  await assert.rejects(createDemoVault(path.join(original, '子目录'), { stateRoot }), /库以外/u);
+  assert.deepEqual(await fs.readdir(path.join(original, '子目录')), []);
+  const vault = await createDemoVault(dir, { stateRoot });
+  assert.equal(vault.path, path.join(dir, demoFolder));
+  assert.deepEqual((await fs.readdir(vault.path)).sort(), ['.obsidian', ...demoFiles].sort());
+  const decoding = path.join(vault.path, '投机解码.md');
+  assert.match((await fs.readFile(decoding, 'utf8')).split('\n')[4], /不会明显加速 Prefill/u);
+  await fs.writeFile(decoding, '我自己的内容');
+  await assert.rejects(createDemoVault(dir, { stateRoot }), /已存在/u);
+  assert.equal(await fs.readFile(decoding, 'utf8'), '我自己的内容');
 });

@@ -1,6 +1,12 @@
+import { mountDevicePanel } from './device-panel.js?v=3';
+import { mountWorkspace } from './workspace.js?v=1';
+import { studyLesson } from './knowledge-lesson.js?v=2';
 import { mountKnowledgeImport } from './study-plan/knowledge-import.js?v=20260922-2';
-import { mountInventory } from './knowledge-inventory.js?v=1';
-import { enhanceSourceLinks, createSourcePreview } from './knowledge-sources.js?v=4';
+import { mountInventory } from './knowledge-inventory.js?v=2';
+import { attachAnswerPreview, previewAnswer } from './knowledge-answer.js?v=2';
+import { recordedAnswer } from './knowledge-review-format.js?v=2';
+import { mountReview } from './knowledge-review.js?v=2';
+import { enhanceSourceLinks, createSourcePreview } from './knowledge-sources.js?v=20261227-workspace';
 import { filesFromClipboard } from './knowledge-clipboard.js?v=1';
 
 const state = {
@@ -70,6 +76,9 @@ const elements = {
   videoOutput: document.querySelector('#knowledge-video-output'),
   webField: document.querySelector('#knowledge-web-field'),
   webSearch: document.querySelector('#knowledge-web-search'),
+  find: document.querySelector('#knowledge-find'),
+  findDialog: document.querySelector('#knowledge-find-dialog'),
+  list: document.querySelector('#knowledge-list'),
   searchPanel: document.querySelector('#knowledge-search-panel'),
   searchForm: document.querySelector('#knowledge-search-form'),
   searchInput: document.querySelector('#knowledge-search-input'),
@@ -122,6 +131,7 @@ const elements = {
   toast: document.querySelector('#knowledge-toast'),
 };
 
+const workspace = mountWorkspace(elements, growPrompt);
 const motionTimers = new WeakMap();
 const motionFrames = new WeakMap();
 
@@ -187,39 +197,77 @@ const kindCopy = {
   },
   diary: {
     title: '日记模式',
+    heading: '写一篇日记',
     placeholder: '说说今天发生的事项、感悟和其他需要记录的内容……',
-    state: 'AI 将按日记模板生成预览；同日文件存在时会保留原内容并智能合并。',
+    state: '如果这一天已有日记，AI 会保留原文，把新内容合并到草稿里。',
   },
   plan: {
     title: '计划模式',
+    heading: '安排一天的任务',
     placeholder: '说说当天要完成的任务、时间安排和备注……',
-    state: 'AI 将按计划模板整理任务清单，确认后才写入 Obsidian。',
+    state: '写下待办事项和时间，AI 会整理成任务清单。确认后才会写入 Obsidian。',
   },
   scratch: {
     title: '随心记模式',
+    heading: '记下一个想法',
     placeholder: '记录刚学到的内容，也可以添加图片、PDF或文本文件……',
-    state: 'AI 将生成标题和结构化笔记，原始附件只在确认后保存。',
+    state: '写几句话，或加一份文件。AI 会拟好标题，整理成笔记。确认后才会保存附件。',
   },
   video: {
     title: '视频整理模式',
+    heading: '给视频做笔记',
     placeholder: '粘贴公开视频链接，或上传视频后补充整理要求……',
-    state: '系统会结合关键画面和本地语音转写生成带时间轴的笔记，原视频处理后删除。',
+    state: '上传视频或粘贴公开链接，AI 会根据画面和语音转写生成带时间轴的笔记。处理后会删除原视频。',
   },
 };
 
-const qaSuggestionsMarkup = `
-  <button class="knowledge-suggestion-card" type="button" data-prompt="我关于 RAG 记录过哪些关键点？">
-    <span class="knowledge-suggestion-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 3.5h9l4 4V13M14 3.5V8h4M5 3.5v17h8"></path><circle cx="17" cy="17" r="3"></circle><path d="m19.2 19.2 2 2"></path></svg></span>
-    <span>我关于 RAG 记录过哪些关键点？</span>
-  </button>
-  <button class="knowledge-suggestion-card" type="button" data-prompt="总结我最近一个月的学习重点">
-    <span class="knowledge-suggestion-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 5h14M5 10h9M5 15h11M5 20h7"></path><path d="m17 13 2 2 3-4"></path></svg></span>
-    <span>总结我最近一个月的学习重点</span>
-  </button>
-  <button class="knowledge-suggestion-card" type="button" data-prompt="查找知识库里关于投机解码的笔记">
-    <span class="knowledge-suggestion-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M5 3.5h9l4 4V13"></path><path d="M14 3.5V8h4M5 3.5v17h8"></path><circle cx="17" cy="17" r="3"></circle><path d="m19.2 19.2 2 2"></path></svg></span>
-    <span>查找知识库里关于投机解码的笔记</span>
-  </button>`;
+function hasModel() {
+  return state.status?.models?.some(model => model.available !== false);
+}
+
+function welcomeMarkup() {
+  const settings = `/admin-config.html?knowledgeBaseId=${encodeURIComponent(knowledgeBaseId)}`;
+  if (state.kind !== 'qa') {
+    const mode = kindCopy[state.kind];
+    return `<h2>${mode.heading}</h2><p>${mode.state}</p>
+      ${hasModel() ? '' : `<p>生成草稿需要可用模型。<a href="${settings}">配置模型连接</a></p>`}`;
+  }
+  const sample = new URL(location.href).searchParams.get('sample') === 'review';
+  const heading = sample ? (hasModel() ? '问问这三篇笔记' : '试读一次 AI 问答') : hasModel() ? '问问你的笔记' : '先找一段原文';
+  if (sample) {
+    const connected = hasModel();
+    return `<h2>${heading}</h2>
+      <p>${connected ? '在下方输入问题，或选一个例子。回答里的引用可以点开核对。' :
+        '先点引用核对原句。下方可以直接搜索笔记。'}</p>
+      ${connected ? `<div class="knowledge-suggestions study-questions">
+        <button type="button" data-study-question>让 AI 总结长文时，等第一个字特别慢。开投机解码有用吗？</button>
+        <button type="button" data-prompt="有了 KV Cache，为什么还要投机解码？">有了 KV Cache，为什么还要投机解码？</button>
+      </div>` : ''}
+      <div data-study-replay></div>
+      <div class="knowledge-ranges study-tools">
+        <button type="button" data-sample-search>搜原文「投机解码」</button>
+        <button type="button" data-range="全部">查看三篇笔记</button>
+      </div>
+      <p class="knowledge-process-note">示例改编自技术学习笔记。回放和原文搜索均不调用模型。</p>`;
+  }
+  return `<h2>${heading}</h2>
+    <p>${hasModel() ? 'AI 会在选中的知识库里查找资料。点开引文，核对原话或把它摘录到回顾。'
+      : `输入关键词即可搜索。点开结果，摘录原句，导出 Markdown 回顾。想让 AI 回答？<a href="${settings}">连接模型</a>`}</p>
+    ${hasModel() ? `<div class="knowledge-suggestions">
+      <button type="button" data-prompt="从最近的学习笔记里挑一个概念，用自己的话解释，再举一个笔记里的例子。找不到例子时请直接说明。">复习最近学过的概念</button>
+      <button type="button" data-prompt="请根据本周的笔记回顾我的进展，区分已完成、进行中和仅计划。也说说哪些材料还没读完。">回顾本周进展</button>
+      <button type="button" data-prompt="请从最近的笔记中找出还没解决的问题。接下来可以试什么？">找出待解决的问题</button>
+    </div>` : ''}
+    <div class="knowledge-start">
+      <strong>按修改时间找笔记</strong>
+      <div class="knowledge-ranges">
+        <button type="button" data-range="本周">本周</button>
+        <button type="button" data-range="上周">上周</button>
+        <button type="button" data-range="全部">全部笔记</button>
+      </div>
+    </div>
+    <p class="knowledge-process-note">按北京时间列出 Markdown 清单，保留在当前库的历史中。不会读取正文或调用模型。</p>`;
+}
 
 function selectedOptionLabel(select) {
   return select.selectedOptions[0]?.textContent || select.value;
@@ -318,12 +366,14 @@ function refreshModelOptionLabels() {
 function updateModelDescription() {
   const model = selectedModel();
   if (!model) {
+    elements.model.title = '';
     elements.modelDescription.textContent = '';
     return;
   }
   const capability = model.capabilityVerified === false
     ? '思考档位依据供应商配置；以连接检查和实际请求结果为准。'
     : '';
+  elements.model.title = model.actualModel || model.label;
   elements.modelDescription.textContent = [
     `实际模型 ID：${model.actualModel}`,
     capability,
@@ -430,6 +480,8 @@ function openCompactMenu(setting) {
     return button;
   }));
   elements.compactMenu.dataset.setting = setting;
+  const names = { kind: '选择模式', taskMode: '选择任务模式', model: '选择模型', effort: '选择思考强度' };
+  elements.compactMenu.setAttribute('aria-label', names[setting] || '输入设置选项');
   elements.compactMenu.hidden = false;
   elements.compactContext.querySelector(`[data-compact-setting="${setting}"]`)
     ?.setAttribute('aria-expanded', 'true');
@@ -478,7 +530,10 @@ function showKnowledgeConfiguration(status) {
   selector.closest('label').hidden = !selector.options.length;
   selector.onchange = () => {
     const url = new URL(location.href);
+    url.searchParams.delete('sample');
     url.searchParams.set('knowledgeBaseId', selector.value);
+    // A cancelled navigation must leave the visible vault and active API scope in sync.
+    selector.value = knowledgeBaseId;
     location.assign(url);
   };
 }
@@ -569,6 +624,7 @@ function setGate(title, message, options = {}) {
   elements.retry.hidden = !options.retry;
   elements.gateLink.hidden = !options.link;
   elements.gate.hidden = false;
+  workspace.leaveConversation();
   elements.app.hidden = true;
   if (options.login) elements.username.focus();
 }
@@ -580,9 +636,14 @@ function setStatus(kind, title, message) {
 }
 
 function setIdleStatus() {
+  if (!hasModel()) {
+    if (state.kind === 'qa') setStatus('', '本库检索', '未连接模型，可直接搜索和摘录。');
+    else setStatus('', '尚未连接模型', '连接模型后可生成草稿。');
+    return;
+  }
   const message = state.kind === 'qa'
     ? '输入问题后开始检索与核验。'
-    : kindCopy[state.kind].state;
+    : '生成草稿后，可以编辑再保存。';
   setStatus('', '准备就绪', message);
 }
 
@@ -631,7 +692,10 @@ function setBusy(value) {
   elements.stop.hidden = !value;
   elements.cancel.hidden = !value;
   elements.send.hidden = value;
-  elements.send.disabled = value;
+  elements.send.disabled = value || (!hasModel() && state.kind !== 'qa');
+  elements.list.disabled = value;
+  elements.find.hidden = value || state.kind !== 'qa' || !hasModel();
+  document.querySelector('#knowledge-review-open').hidden = value;
   elements.newConversation.disabled = value;
   const visibleConversationCount = state.conversations.filter((conversation) => conversation.kind === state.kind).length;
   elements.clearHistory.disabled = value || visibleConversationCount === 0;
@@ -656,17 +720,112 @@ function knowledgeFileLink(relativePath) {
   return knowledgeUrl(`/api/knowledge/file?path=${encodeURIComponent(relativePath)}`);
 }
 
+function openDraftGallery(target, trigger) {
+  const frames = Array.from(target.querySelectorAll('button.draft-frame'));
+  let index = frames.indexOf(trigger);
+  if (index < 0) return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'draft-gallery';
+  dialog.setAttribute('aria-label', '查看草稿图片');
+  const toolbar = document.createElement('div');
+  const caption = document.createElement('strong');
+  caption.setAttribute('aria-live', 'polite');
+  toolbar.append(caption);
+  const picture = document.createElement('img');
+  function control(label, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', action);
+    toolbar.append(button);
+    return button;
+  }
+  function display(step) {
+    index = (index + step + frames.length) % frames.length;
+    picture.src = frames[index].querySelector('img').src;
+    picture.alt = frames[index].textContent;
+    caption.textContent = `${index + 1} / ${frames.length}　${picture.alt}`;
+  }
+  if (frames.length > 1) {
+    control('上一张', () => display(-1));
+    control('下一张', () => display(1));
+    dialog.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      display(event.key === 'ArrowRight' ? 1 : -1);
+    });
+  }
+  const close = control('关闭', () => dialog.close());
+  close.autofocus = true;
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+  }, { once: true });
+  dialog.append(toolbar, picture);
+  document.body.append(dialog);
+  display(0);
+  dialog.showModal();
+}
+
+// Generated embeds use the same relative assets/<note>/<file> path before
+// and after confirmation. A pending image is served from its draft only.
+function noteImageUrl(relativePath, notePath, draft) {
+  const name = notePath?.split('/').pop()?.replace(/\.md$/i, '');
+  if (!name || !relativePath.startsWith(`assets/${name}/`)) return knowledgeFileLink(relativePath);
+  const file = relativePath.slice(`assets/${name}/`.length);
+  const index = draft?.attachments?.findIndex((a) => a.kind === 'image' && a.finalName === file) ?? -1;
+  if (index >= 0) return knowledgeUrl(`/api/knowledge/drafts/${encodeURIComponent(draft.id)}/images/${index}`);
+  return knowledgeFileLink(notePath.slice(0, notePath.lastIndexOf('/') + 1) + relativePath);
+}
+
+function showDraftImages(target) {
+  for (const image of target.querySelectorAll('img')) {
+    const src = image.getAttribute('src') || '';
+    if (!src.includes('/api/knowledge/drafts/')) continue;
+    const item = image.closest('li');
+    if (!item || item.textContent.trim() || item.querySelectorAll('img').length !== 1) continue;
+    const name = image.alt.split('/').pop();
+    const caption = name.replace(/^关键帧-(\d\d)-(\d\d)-(\d\d)\.jpg$/i, '$1:$2:$3');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'draft-frame';
+    image.alt = '';
+    const text = document.createElement('span');
+    text.textContent = caption;
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-label', '放大图片 ' + caption);
+    button.addEventListener('click', () => openDraftGallery(target, button));
+    function unavailable() {
+      button.replaceWith(document.createTextNode(`${caption} · 暂时无法预览`));
+    }
+    image.addEventListener('error', unavailable, { once: true });
+    item.classList.add('draft-frame-item');
+    image.replaceWith(button);
+    button.append(image, text);
+    if (image.complete && !image.naturalWidth) unavailable();
+  }
+  for (const list of target.querySelectorAll('ul')) {
+    if (list.children.length && Array.from(list.children).every((item) => item.classList.contains('draft-frame-item'))) {
+      list.classList.add('draft-frames');
+    }
+  }
+}
+
 function renderMarkdown(target, source, basePath = '', evidence = {}) {
   if (!window.YuanAgentRenderer?.render) {
     target.textContent = source;
     return;
   }
   if (window.YuanAgentRenderer.render(target, source)) {
-    enhanceSourceLinks(target, { basePath, evidence, knowledgeBaseId, conversationId: state.conversationId, fileUrl: knowledgeFileLink, onOpen: openSource });
+    const draft = target === elements.draftRendered ? state.draft : null;
+    const fileUrl = (relative) => noteImageUrl(relative, draft?.targetPath || basePath, draft);
+    enhanceSourceLinks(target, { basePath, evidence, knowledgeBaseId, conversationId: state.conversationId, fileUrl, onOpen: openSource });
+    if (draft) showDraftImages(target);
   }
 }
 
 function resetTranscript() {
+  workspace.leaveConversation();
   state.assistantNode = null;
   state.assistantText = '';
   state.processCard = null;
@@ -675,20 +834,17 @@ function resetTranscript() {
   state.processLastKey = '';
   state.processGenerating = false;
   elements.transcript.classList.add('is-welcome');
-  elements.transcript.innerHTML = `
-    <div class="knowledge-welcome">
-      <h2>${kindCopy[state.kind].title}</h2>
-      <p>${kindCopy[state.kind].state}</p>
-      <p class="knowledge-process-note">生成时可展开“执行过程”，查看检索、阅读和联网工具的实时状态。</p>
-      ${state.kind === 'qa' ? `<div class="knowledge-suggestions">
-        ${qaSuggestionsMarkup}
-      </div>` : ''}
-    </div>`;
+  elements.transcript.innerHTML = `<div class="knowledge-welcome">${welcomeMarkup()}</div>`;
+  elements.transcript.scrollTop = 0;
   bindSuggestions();
 }
 
 function removeWelcome() {
-  elements.transcript.querySelector('.knowledge-welcome')?.remove();
+  const welcome = elements.transcript.querySelector('.knowledge-welcome');
+  if (welcome) {
+    workspace.leaveConversation();
+    welcome.remove();
+  }
   elements.transcript.classList.remove('is-welcome');
 }
 
@@ -768,12 +924,13 @@ function completeProcess(success, detail = '') {
 }
 
 function appendMessage(role, text, options = {}) {
+  if (role === 'user') elements.transcript.querySelector('.study-next-question')?.remove();
   removeWelcome();
   const article = document.createElement('article');
   article.className = `knowledge-message ${role}`;
   const label = document.createElement('div');
   label.className = 'knowledge-message-label';
-  label.textContent = role === 'user' ? 'YOU' : 'KNOWLEDGE AGENT';
+  label.textContent = role === 'user' ? '我' : '知识库助手';
   const content = document.createElement('div');
   content.className = 'knowledge-message-content';
   if (role === 'assistant') renderMarkdown(content, text, '', options.evidence);
@@ -801,19 +958,109 @@ function appendNotice(message, type = '') {
   scrollTranscript();
 }
 
-function bindSuggestions() {
-  elements.transcript.querySelectorAll('.knowledge-suggestions button').forEach((button) => {
-    button.addEventListener('click', () => {
-      elements.prompt.value = button.dataset.prompt || button.textContent.trim();
-      elements.prompt.focus();
+function installStudyReplay(root) {
+  if (!root || !studyLesson.turns.length) return;
+  const node = (tag, text) => {
+    const el = document.createElement(tag);
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+  const box = node('details');
+  box.className = 'study-replay';
+  box.open = !hasModel();
+  box.append(node('summary', 'AI 问答实录节选　·　' + studyLesson.model));
+  const content = node('div');
+  const renderTurn = (i, focus = false) => {
+    if (focus) workspace.leaveConversation();
+    const turn = studyLesson.turns[i];
+    const heading = node('strong', turn.question);
+    heading.tabIndex = -1;
+    content.replaceChildren(heading);
+    for (const block of turn.blocks) {
+      const line = node('p', block.text);
+      for (const index of block.refs) {
+        const reference = turn.sources[index];
+        const link = node('button', '[' + (index + 1) + '] ' + reference.file + ' · L' + reference.line);
+        link.dataset.replaySource = reference.file;
+        link.dataset.row = String(reference.line);
+        link.type = 'button';
+        link.addEventListener('click', () => openSource(reference.file, '', reference, link));
+        line.append(' ', link);
+      }
+      content.append(line);
+    }
+    if (studyLesson.turns.length > 1) {
+      const action = node('button', i ? '回到第一问' : '看追问　' + studyLesson.turns[1].question);
+      action.type = 'button';
+      action.className = 'study-followup';
+      action.addEventListener('click', () => renderTurn(i ? 0 : 1, true));
+      content.append(action);
+    }
+    const save = node('button', '保存这次问答实录');
+    save.type = 'button';
+    save.dataset.saveReplay = '';
+    save.setAttribute('aria-haspopup', 'dialog');
+    save.addEventListener('click', () => {
+      const prior = studyLesson.turns.slice(0, i).map(previous => recordedAnswer(previous));
+      previewAnswer(save, recordedAnswer(turn), prior);
     });
+    content.append(save);
+    if (focus) heading.focus();
+  };
+  renderTurn(0);
+  box.append(content, node('small', '实录来自三篇示例笔记。回放和搜索不调用模型，点引用可核对原句。'));
+  root.append(box);
+}
+
+function bindSuggestions() {
+  installStudyReplay(elements.transcript.querySelector('[data-study-replay]'));
+  elements.transcript.querySelector('[data-sample-search]')?.addEventListener('click', () => showSearch('投机解码'));
+  for (const button of elements.transcript.querySelectorAll('[data-range]')) {
+    button.addEventListener('click', () => {
+      const range = button.dataset.range;
+      const prompt = range === '全部' ? '列出全部笔记' : `列出${range}修改的笔记`;
+      startInventory(prompt, { scope: 'markdown' }).catch(error => setFormError(error.message));
+    });
+  }
+  elements.transcript.querySelectorAll('.knowledge-suggestions button').forEach((button) => {
+    const question = button.hasAttribute('data-study-question') ? studyLesson.question : button.dataset.prompt;
+    button.addEventListener('click', () => suggestPrompt(question || button.textContent.trim()));
   });
+}
+
+function suggestPrompt(prompt) {
+  if (state.busy) return;
+  if (elements.prompt.value.trim() && !confirm('用推荐问题替换当前输入？')) return;
+  elements.prompt.value = prompt;
+  growPrompt();
+  elements.prompt.focus();
+}
+
+function offerFollowUp(prompt, evidence) {
+  if (!state.assistantNode || state.kind !== 'qa') return;
+  const references = Object.values(evidence || {}).filter(p => p?.path && p.quote);
+  if (references.length && state.processCard) {
+    const files = new Set(references.map(p => p.path));
+    state.processSummary.textContent = `引用 ${files.size} 篇笔记 · ${references.length} 处原文`;
+  }
+  if (prompt !== studyLesson.question || !studyLesson.turns[1] ||
+    new URL(location.href).searchParams.get('sample') !== 'review') return;
+  const question = studyLesson.turns[1].question;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'study-next-question';
+  button.dataset.suggestion = '';
+  button.textContent = '继续追问　' + question + ' →';
+  button.addEventListener('click', () => suggestPrompt(question));
+  state.assistantNode.parentElement.append(button);
+  scrollTranscript();
 }
 
 function setKind(kind, reset = true) {
   if (!kindCopy[kind] || state.busy) return;
   const kindChanged = state.kind !== kind;
   state.kind = kind;
+  elements.app.dataset.mode = kind;
   clearFormError();
   updateTaskModeUi();
   syncCompactSettingLabels();
@@ -847,7 +1094,15 @@ function setKind(kind, reset = true) {
     updateEffortOptions();
     syncCompactSettingLabels();
   }
-  elements.prompt.placeholder = kindCopy[kind].placeholder;
+  const keywordOnly = !hasModel() && kind === 'qa';
+  elements.app.classList.toggle('without-model', !hasModel());
+  elements.app.classList.toggle('keyword-only', keywordOnly);
+  elements.prompt.placeholder = keywordOnly ? '输入关键词搜索，或输入「列出昨天修改的笔记」后点列清单' : kindCopy[kind].placeholder;
+  elements.send.textContent = keywordOnly ? '搜原文' : !hasModel() ? '需连接模型' : kind === 'qa' ? '问 AI' : '生成草稿';
+  elements.send.disabled = !hasModel() && !keywordOnly;
+  elements.app.querySelector('.knowledge-generation-settings').hidden = !hasModel() && !['diary', 'plan'].includes(kind);
+  elements.list.hidden = !keywordOnly;
+  elements.find.hidden = kind !== 'qa' || !hasModel();
   if (kindChanged) clearAttachments();
   if (reset) {
     state.conversationId = null;
@@ -911,6 +1166,7 @@ async function openConversation(id) {
   if (state.busy) return;
   try {
     const conversation = await api(`/api/knowledge/conversations/${encodeURIComponent(id)}`);
+    workspace.collapseSettings();
     setKind(conversation.kind, false);
     state.conversationId = conversation.kind === 'qa' ? conversation.id : null;
     elements.taskMode.value = conversation.kind === 'qa' ? conversation.taskMode || 'normal' : 'normal';
@@ -922,17 +1178,23 @@ async function openConversation(id) {
     elements.webSearch.checked = Boolean(conversation.webSearch);
     syncCompactSettingLabels();
     resetTranscript();
+    let precedingQuestion = '';
     for (const message of conversation.messages || []) {
+      if (message.role === 'user') precedingQuestion = message.text;
       const names = message.role === 'user' && message.attachments?.length
         ? `\n\n附件：${message.attachments.join('、')}` : '';
       const content=appendMessage(message.role, `${message.text}${names}`, { draftId: message.draftId, evidence: message.evidence });
-      if(message.inventoryId) showInventory(content,message.inventoryId,conversation.id);
+      if (message.role === 'assistant' && !message.inventoryId) {
+        attachAnswerPreview(content, state.conversationId, precedingQuestion, message.text, message.evidence);
+        precedingQuestion = '';
+      }
+      if (message.inventoryId) showInventory(content, message.inventoryId, conversation.id);
     }
     setStatus(unavailable ? 'error' : '', conversation.title, unavailable
       ? '历史记录已保留；该模型当前不可用，请新建对话。'
-      : conversation.kind === 'qa' ? '已恢复对话，可以继续追问。' : '已打开历史记录。');
+      : conversation.kind === 'qa' && hasModel() ? '已恢复对话，可以继续追问。' : '已打开历史记录。');
     renderConversationList();
-    if(conversation.activeTask) { setBusy(true); connectTask(conversation.activeTask.id); }
+    if (conversation.activeTask) { setBusy(true); connectTask(conversation.activeTask.id, precedingQuestion); }
   } catch (error) {
     toast(error.message);
   }
@@ -983,17 +1245,48 @@ function parseEvent(event) {
   try { return JSON.parse(event.data); } catch { return {}; }
 }
 
-function showInventory(content,id,conversationId) {
-  return mountInventory(content,{id,conversationId,api,fileUrl:knowledgeFileLink,onRescan:async(inventory)=>{
-    if(state.busy) throw new Error('请先等待当前任务结束。');
-    setBusy(true); state.assistantNode=null;state.assistantText='';startProcess('重新扫描文件清单');
-    try {const result=await api('/api/knowledge/tasks',{method:'POST',body:JSON.stringify({kind:'qa',prompt:'重新扫描文件清单',conversationId,inventory})});state.conversationId=result.conversationId;connectTask(result.taskId);}
-    catch(e){setBusy(false);throw e;}
-  }});
+elements.list.addEventListener('click', async () => {
+  const prompt = elements.prompt.value.trim();
+  if (!prompt) {
+    setFormError('请输入清单范围，例如「列出昨天修改的笔记」。');
+    elements.prompt.focus();
+    return;
+  }
+  try {
+    await startInventory(prompt, undefined, state.conversationId);
+    if (elements.prompt.value.trim() === prompt) elements.prompt.value = '';
+  } catch (error) { setFormError(error.message); }
+});
+
+async function startInventory(prompt, inventory, conversationId) {
+  if (state.busy) throw new Error('请先等待当前任务结束。');
+  clearFormError();
+  setBusy(true);
+  setStatus('working', '正在列出笔记', '只查文件信息，不调用模型。');
+  try {
+    const result = await api('/api/knowledge/tasks', { method: 'POST',
+      body: JSON.stringify({ kind: 'qa', prompt, inventory, conversationId, requireInventory: true }) });
+    state.conversationId = result.conversationId;
+    state.assistantNode = null;
+    state.assistantText = '';
+    appendMessage('user', prompt);
+    startProcess('正在扫描文件清单');
+    connectTask(result.taskId);
+  } catch (error) {
+    setBusy(false);
+    setIdleStatus();
+    throw error;
+  }
 }
 
-function connectTask(taskId) {
+function showInventory(content, id, conversationId) {
+  return mountInventory(content, { id, conversationId, api, fileUrl: knowledgeFileLink, openSource,
+    onRescan: inventory => startInventory('重新扫描文件清单', inventory, conversationId) });
+}
+
+function connectTask(taskId, prompt = '') {
   const evidence = {};
+  let respondingModel = '';
   state.taskId = taskId;
   state.source?.close();
   if (!state.processCard) startProcess('正在连接知识库 Agent');
@@ -1001,11 +1294,12 @@ function connectTask(taskId) {
   state.source = source;
   source.addEventListener('state', (event) => {
     const data = parseEvent(event);
-    setStatus('working', '正在处理', data.message || 'Agent 正在读取知识库。');
-    appendProcessStep('任务已开始', data.message || 'Agent 正在读取知识库。', 'task-state');
+    setStatus('working', '正在处理', data.message || '正在处理本次请求。');
+    appendProcessStep('任务已开始', data.message || '正在处理本次请求。', 'task-state');
   });
   source.addEventListener('session', (event) => {
     const data = parseEvent(event);
+    respondingModel = typeof data.model === 'string' ? data.model : '';
     const detail = [data.model, data.effort && `Effort ${data.effort}`].filter(Boolean).join(' · ');
     appendProcessStep('模型会话已建立', detail, 'session');
   });
@@ -1046,7 +1340,12 @@ function connectTask(taskId) {
       appendProcessStep('正在生成回答', '答案会持续排版，完成后执行过程将自动收起。', 'generating');
       state.processGenerating = true;
     }
-    if (!state.assistantNode) state.assistantNode = appendMessage('assistant', '');
+    if (!state.assistantNode) {
+      state.assistantNode = appendMessage('assistant', '');
+      if (respondingModel && state.kind === 'qa') {
+        state.assistantNode.previousElementSibling.textContent = '知识库助手 · ' + respondingModel;
+      }
+    }
     state.assistantText += text;
     Object.assign(evidence, delta.evidence);
     renderMarkdown(state.assistantNode, state.assistantText, '', evidence);
@@ -1065,7 +1364,7 @@ function connectTask(taskId) {
   });
   source.addEventListener('done', (event) => {
     const data = parseEvent(event);
-    if (data.evidence && state.assistantNode) {
+    if (data.evidence && state.assistantNode && !inventoryCard) {
       renderMarkdown(state.assistantNode, state.assistantText, '', data.evidence);
     }
     source.close();
@@ -1073,8 +1372,14 @@ function connectTask(taskId) {
     state.taskId = null;
     setBusy(false);
     completeProcess(data.status === 'completed', data.message || '');
+    if (data.status === 'completed' && state.kind === 'qa' && !inventoryCard) {
+      attachAnswerPreview(state.assistantNode, state.conversationId, prompt, state.assistantText, data.evidence || evidence);
+      offerFollowUp(prompt, data.evidence || evidence);
+    }
     if (data.status === 'cancelled') setIdleStatus();
-    else setStatus(data.status === 'completed' ? '' : 'error', data.status === 'completed' ? '任务完成' : '任务结束', data.message || '');
+    else if (data.status === 'completed' && state.kind === 'qa' && Object.keys(data.evidence || evidence).length) {
+      setStatus('', '回答完成', '点开引文核对原话，或在下方继续追问。');
+    } else setStatus(data.status === 'completed' ? '' : 'error', data.status === 'completed' ? '任务完成' : '任务结束', data.message || '');
     loadConversations();
   });
   source.onerror = () => {
@@ -1326,6 +1631,11 @@ function renderSemanticSearchAction(query) {
   button.type = 'button';
   button.id = 'knowledge-semantic-search';
   button.className = 'knowledge-semantic-search kb-action--secondary';
+  if (state.status?.embedding?.enabled !== true) {
+    empty.append(searchMessage('试试更短的关键词或文件名。当前库尚无可用的语义索引。'));
+    elements.searchResults.append(empty);
+    return;
+  }
   button.textContent = '尝试语义查找';
   button.addEventListener('click', () => runSearch('semantic', query));
   empty.append(button);
@@ -1393,7 +1703,24 @@ async function runSearch(mode = 'keyword', requestedQuery = '') {
   }
 }
 
+function showSearch(query) {
+  elements.findDialog.showModal();
+  if (query) {
+    elements.searchInput.value = query;
+    runSearch('keyword', query);
+  }
+  elements.searchInput.focus();
+  elements.searchInput.select();
+}
+elements.find.addEventListener('click', () => showSearch());
+elements.findDialog.querySelector('button').addEventListener('click', () => elements.findDialog.close());
+
+const review = mountReview({
+  openSource, fileUrl: knowledgeFileLink, today: todayInShanghai,
+  exampleNotes: new URL(location.href).searchParams.get('sample') === 'review' ? studyLesson.files : [],
+});
 const sourcePreview = createSourcePreview({
+  onText: review.sourceReady,
   dialog: elements.sourceDialog,
   title: elements.sourceTitle,
   pathLabel: elements.sourcePath,
@@ -1401,10 +1728,12 @@ const sourcePreview = createSourcePreview({
   fileUrl: knowledgeFileLink,
   resolveUrl: (relativePath) => knowledgeUrl(`/api/knowledge/resolve?path=${encodeURIComponent(relativePath)}`),
   render: renderMarkdown,
-  contextKey: () => state.session?.user?.id || '',
+  contextKey: () => JSON.stringify([knowledgeBaseId, state.session?.user?.id]),
 });
 
-function openSource(relativePath, heading = '', evidence) {
+function openSource(relativePath, heading = '', evidence, trigger) {
+  if (!relativePath) return;
+  workspace.presentSource(trigger);
   return sourcePreview.open(relativePath, heading, evidence);
 }
 
@@ -1756,7 +2085,7 @@ async function initialize() {
     const session = await api('/api/session');
     state.session = session;
     if (!session.authenticated) {
-      setGate('登录Second Mind', '使用安装时设置的管理员账号和密码。', { login: true });
+      setGate('登录 Second Mind', '使用安装时设置的管理员账号和密码。', { login: true });
       return;
     }
     if (!session.permissions?.useKnowledge) {
@@ -1764,6 +2093,7 @@ async function initialize() {
       return;
     }
     state.status = await api('/api/knowledge/status');
+    review.reset();
     showKnowledgeConfiguration(state.status);
     elements.taskMode.replaceChildren(...(state.status.taskModes || [
       { id: 'normal', label: '普通', description: '默认任务模式。' },
@@ -1799,6 +2129,15 @@ async function initialize() {
     elements.date.value = todayInShanghai();
     elements.gate.hidden = true;
     elements.app.hidden = false;
+    if (session.user?.role === 'admin') mountDevicePanel({
+      api, selection: () => ({
+        id: knowledgeBaseId,
+        name: state.status.knowledgeBaseName || state.status.vaultLabel || elements.knowledgeBaseSelect?.selectedOptions?.[0]?.textContent,
+        model: elements.model.value, effort: elements.effort.value, modelCatalogRevision: state.status.modelCatalogRevision,
+        allowedModels: state.status.models.filter(item => item.available !== false).length,
+        modelName: state.status.models.find(item => item.id === elements.model.value)?.label || elements.model.value,
+      }),
+    });
     if (state.voiceMode === 'none') setupSpeech();
     setKind('qa');
     openLinkedSource();
@@ -1841,6 +2180,10 @@ elements.retry.addEventListener('click', initialize);
 elements.sidebarToggle.addEventListener('click', () => {
   const expanded = !elements.sidebar.classList.contains('mobile-open');
   elements.sidebar.classList.toggle('mobile-open', expanded);
+  if (expanded) {
+    elements.sidebarDetails.scrollTop = 0;
+    elements.sidebarDetails.focus({ preventScroll: true });
+  }
   elements.sidebarToggle.setAttribute('aria-expanded', String(expanded));
   elements.sidebarToggle.querySelector('[aria-hidden="true"]').textContent = expanded ? '⌃' : '⌄';
 });
@@ -1880,6 +2223,7 @@ elements.attachmentInput.addEventListener('change', async () => {
   elements.attachmentInput.value = '';
 });
 elements.prompt.addEventListener('paste', async (event) => {
+  if (!hasModel()) return;
   const files = filesFromClipboard(event.clipboardData);
   if (!files.length) return;
 
@@ -1985,7 +2329,16 @@ elements.webSearch.addEventListener('change', () => { state.conversationId = nul
 elements.form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (state.busy) return;
-  const enteredPrompt = elements.prompt.value.trim();
+  const submittedText = elements.prompt.value;
+  const enteredPrompt = submittedText.trim();
+  if (!hasModel()) {
+    if (state.kind !== 'qa') return setFormError('请先连接模型。');
+    if (!enteredPrompt) return;
+    if (enteredPrompt.length > 200) return setFormError('关键词请控制在 200 字以内。');
+    clearFormError();
+    showSearch(enteredPrompt);
+    return;
+  }
   const videoMode = state.kind === 'video';
   const videoAttachment = videoMode ? state.attachments.find((item) => item.kind === 'video') : null;
   const videoUrl = videoMode && !videoAttachment ? firstHttpUrl(enteredPrompt) : '';
@@ -2038,9 +2391,13 @@ elements.form.addEventListener('submit', async (event) => {
       }),
     });
     state.conversationId = state.kind === 'qa' ? result.conversationId : null;
-    elements.prompt.value = '';
+    // A second thought typed while the request starts belongs to the next turn.
+    if (elements.prompt.value === submittedText) {
+      elements.prompt.value = '';
+      elements.prompt.style.height = '';
+    }
     clearAttachments();
-    connectTask(result.taskId);
+    connectTask(result.taskId, prompt);
     loadConversations();
   } catch (error) {
     if (uploaded?.id) {

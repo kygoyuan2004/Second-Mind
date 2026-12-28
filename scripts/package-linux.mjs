@@ -20,7 +20,7 @@ await build({ publish: 'never', projectDir: root, targets: Platform.LINUX.create
     { from: path.join(stage, 'runtime'), to: 'runtime' },
   ],
   electronDist: path.dirname(electronExecutable),
-  linux: { category: 'Office', executableName: 'second-mind', maintainer: 'Second Mind maintainers <opensource@users.noreply.github.com>' },
+  linux: { icon: 'desktop/ui/icon.png', syncDesktopName: true, category: 'Office', executableName: 'second-mind', maintainer: 'Second Mind maintainers <opensource@users.noreply.github.com>' },
   extraMetadata: { homepage: 'https://github.com/kygoyuan2004/Second-Mind' },
   afterPack: async ({ appOutDir }) => {
     for (const file of ['runtime/bin/python','runtime/bin/node','runtime/bin/ffmpeg','backend/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude','backend/public/study-plan/daily.html']) {

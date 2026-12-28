@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <title>连接设备 · Second Mind</title>
+  <link rel="icon" href="/link/mark.svg">
+  <link rel="stylesheet" href="/link/app.css">
+  <script defer src="/link/nacl.js"></script>
+  <script defer src="/link/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/link/mark.svg" width="32" height="32" alt="">Second Mind</div>
+    <button id="leave" type="button" hidden>断开连接</button>
+  </header>
+  <main id="entry">
+    <article>
+      <div class="symbol"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" aria-hidden="true">
+        <path d="M10 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2M8 16v4m-3 0h5"/>
+        <rect x="13" y="10" width="9" height="12" rx="2"/><path d="M17 19h1"/>
+      </svg></div>
+      <h1 id="title">连接到你的知识库</h1>
+      <p id="guide">输入主机「连接设备」中显示的六位配对码。</p>
+      <form id="pair" hidden>
+        <label for="code">配对码</label>
+        <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" maxlength="12" required autofocus>
+        <button class="primary" id="join" type="submit">请求连接</button>
+      </form>
+      <div id="check" role="status" hidden></div>
+      <p id="pair-error" role="status" hidden></p>
+      <button type="button" id="retry" hidden>重新尝试</button>
+      <small id="privacy">无需安装或登录。请仅在可信网络使用。</small>
+    </article>
+  </main>
+  <main id="reader" hidden>
+    <div class="bar">
+      <div class="vault"><span></span><strong id="name"></strong></div>
+      <button type="button" id="reset">新对话</button>
+    </div>
+    <div id="scroll">
+      <div id="messages" aria-label="搜索与问答"></div>
+      <section id="intro">
+        <img src="/link/mark.svg" width="54" height="54" alt="">
+        <h1 id="welcome">搜索你的知识库</h1>
+        <p id="hint">输入笔记里出现过的词，查找原文片段。</p>
+      </section>
+    </div>
+    <div class="bottom">
+      <p id="notice" role="status" hidden></p>
+      <form id="composer">
+        <textarea id="query" rows="2" maxlength="150" placeholder="输入要找的关键词" aria-label="提问或搜索" required></textarea>
+        <div id="ai-settings" hidden>
+          <button type="button" id="choose-model" aria-haspopup="dialog" aria-controls="chooser">
+            <span>模型</span><strong id="model-label"></strong>
+          </button>
+          <button type="button" id="choose-effort" aria-haspopup="dialog" aria-controls="chooser">
+            <span>思考强度</span><strong id="effort-label"></strong>
+          </button>
+        </div>
+        <div class="tools">
+          <div id="modes" role="group" aria-label="使用方式">
+            <button type="button" id="ask" aria-pressed="false">AI 问答</button>
+            <button type="button" id="search" aria-pressed="true">搜原文</button>
+          </div>
+          <button type="submit" id="send" class="primary" aria-label="发送" title="发送">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+          </button>
+          <button id="cancel" type="button" hidden>停止生成</button>
+        </div>
+      </form>
+      <small id="usage"></small>
+    </div>
+  </main>
+  <dialog id="chooser" aria-labelledby="chooser-title" aria-describedby="chooser-help">
+    <div><h2 id="chooser-title">选择模型</h2><button type="button" id="close-chooser">关闭</button></div>
+    <p id="chooser-help"></p>
+    <div id="choices"></div>
+  </dialog>
+  <noscript>请使用支持 JavaScript 的浏览器打开。</noscript>
+</body>
+</html>

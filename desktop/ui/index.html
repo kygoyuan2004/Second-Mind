@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
   <title>Second Mind</title>
+  <link rel="icon" type="image/png" href="icon.png">
   <link rel="stylesheet" href="styles.css">
   <script src="shell.js" defer></script>
 </head>
 <body>
   <header class="toolbar">
-    <button id="home-button" class="brand" type="button" title="工作区与连接">Second Mind</button>
+    <button id="home-button" class="brand" type="button" title="工作区与连接"><img width="31" height="31" src="icon.png" alt=""><span>Second Mind</span></button>
     <span id="mode-label" class="mode-label">选择工作区</span>
     <span id="connection-warning" class="connection-warning" hidden>HTTP · 录音请使用 HTTPS</span>
     <div class="toolbar-actions">
@@ -24,27 +25,56 @@
     <div class="intro">
       <p class="eyebrow">桌面工作区</p>
       <h1>你的知识，随时继续。</h1>
-      <p>在这台电脑管理知识库，或连接已有的 Second Mind 服务器。</p>
+      <p>打开本机知识库，或使用另一台电脑上的笔记和 AI。</p>
     </div>
     <p id="error-message" class="message error" role="alert" hidden></p>
     <p id="operation-message" class="message" role="status" hidden></p>
 
     <div class="workspace-options">
       <section class="workspace-panel" aria-labelledby="local-title">
-        <div class="panel-heading"><span class="mode-icon" aria-hidden="true">本机</span><h2 id="local-title">本机使用</h2></div>
-        <p>文件保存在你选择的文件夹中，任务在此电脑执行。模型与联网服务可进入工作区后配置。</p>
+        <div class="panel-heading"><span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 18V5a2 2 0 0 1 2-2h5l2.5 3H19a2 2 0 0 1 2 2v1M3 19l2-9h17l-2 9a2 2 0 0 1-2 1.5H5a2 2 0 0 1-2-1.5Z"/></svg></span><h2 id="local-title">在这台电脑上使用</h2></div>
+        <p>笔记留在本机。你可以离线搜索，也可以连接 AI。</p>
         <ul id="vault-list" class="item-list" aria-label="已授权的知识库"></ul>
-        <p id="vault-empty" class="empty-note">先选择一个在 Obsidian 中打开过的 Vault 根文件夹。</p>
+        <div id="vault-empty" class="empty-note" hidden>
+          <div class="sample-label">试试 AI 问答　/　大模型推理笔记</div>
+          <strong>让 AI 读长文，为什么第一个字要等这么久？</strong>
+          <p>看 AI 如何查找笔记、给出回答，再沿引用读原文。无需密钥即可看实录，连接模型后可以自己问。</p>
+          <p class="demo-path">在所选目录新建 Second-Mind-Demo，内含三篇学习笔记。</p>
+          <button id="create-demo-button" type="button">创建示例库并进入</button>
+          <span class="footnote">移除授权会保留示例文件。</span>
+        </div>
+        <p class="vault-hint">已有笔记？选择在 Obsidian 中打开过的库根目录。</p>
         <div class="button-row">
           <button id="choose-vault-button" type="button">选择知识库文件夹</button>
           <button id="use-local-button" type="button" class="primary">进入本机工作区</button>
+          <button id="host-devices" type="button" hidden>连接设备</button>
         </div>
-        <p class="footnote">首次启动会建立关键词索引，不会自动调用付费模型。添加文件夹时，需等待本机任务完成。</p>
+        <p id="host-hint" class="footnote" hidden>想在手机上用？点「连接设备」生成二维码，手机无需安装软件。</p>
+        <p class="footnote">首次启动会建立关键词索引，不会自动调用付费模型。</p>
       </section>
 
       <section class="workspace-panel" aria-labelledby="remote-title">
-        <div class="panel-heading"><span class="mode-icon" aria-hidden="true">远程</span><h2 id="remote-title">连接服务器</h2></div>
-        <p>使用服务器上的知识库、账号和模型配置。各服务器独立登录，数据保留在服务器。</p>
+        <div class="panel-heading"><span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M10 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2M8 16v4m-3 0h5"/><rect x="13" y="10" width="9" height="12" rx="2"/><path d="M17 19h1"/></svg></span><h2 id="remote-title">连接另一台电脑</h2></div>
+        <p>在存有笔记的电脑上，点「连接设备」生成配对码。</p>
+        <form id="device-form" class="connection-form">
+          <label for="device-address">主机 IP 或连接地址
+            <input id="device-address" name="address" type="text" required placeholder="例如 192.168.1.20" autocomplete="off" spellcheck="false" maxlength="360">
+          </label>
+          <p class="footnote">仅连接可信的局域网或专用网络。下一步输入六位配对码。</p>
+          <div class="button-row">
+            <button id="join-device" type="submit" class="primary">下一步 <span aria-hidden="true">→</span></button>
+            <button id="back-device" type="button" hidden>返回临时连接</button>
+          </div>
+        </form>
+        <div class="phone-hint">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M4 12h16"/>
+          </svg>
+          <div><strong>也可以用手机</strong><p>用相机扫描主机上的二维码，无需安装软件。</p></div>
+        </div>
+        <details class="server-details">
+          <summary>使用账号连接服务器</summary>
+          <p>已有独立服务器？登录后可使用完整工作台和服务器上的模型配置。</p>
         <ul id="connection-list" class="item-list" aria-label="保存的服务器连接"></ul>
         <form id="connection-form" class="connection-form">
           <label for="connection-name">连接名称<input id="connection-name" name="name" maxlength="100" placeholder="例如：家里的服务器" autocomplete="off"></label>
@@ -53,6 +83,7 @@
           <p class="footnote">公网连接使用 HTTPS。局域网 HTTP 中的录音受浏览器限制。</p>
           <button id="connect-button" type="submit" class="primary">保存并连接</button>
         </form>
+        </details>
       </section>
     </div>
 

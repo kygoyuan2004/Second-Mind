@@ -31,6 +31,7 @@ module.exports = {
     console.log(`Verified ${result.filesVerified} packaged production dependency files, including the Windows SDK executable`);
   },
   win: {
+    icon: 'desktop/ui/icon.png',
     target: [{ target: 'nsis', arch: ['x64'] }],
     signAndEditExecutable: false,
     requestedExecutionLevel: 'asInvoker',

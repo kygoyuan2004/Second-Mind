@@ -1,4 +1,9 @@
 import { locatePassage, passageHeadings } from './knowledge-passage.js?v=2';
+
+function citedLines(line, text) {
+  const last = line + text.split('\n').length - 1;
+  return last > line ? `第${line}–${last}行` : `第${line}行`;
+}
 // Enhance the sanitized DOM, so fenced code and existing external links never
 // pass through a global Markdown replacement.
 function referenceParts(value) {
@@ -36,6 +41,7 @@ function citationParts(text) {
 
 export function enhanceSourceLinks(target, { basePath = '', fileUrl, onOpen, evidence = {}, conversationId = '', knowledgeBaseId = '' }) {
   const doc = target.ownerDocument;
+  let citationNumber = 0;
   function anchor(label, sourcePath, heading = '', id = '') {
     const link = doc.createElement('a');
     link.textContent = label;
@@ -58,7 +64,7 @@ export function enhanceSourceLinks(target, { basePath = '', fileUrl, onOpen, evi
     link.addEventListener('click', (event) => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      onOpen(sourcePath, heading, evidence[id]);
+      onOpen(sourcePath, heading, evidence[id], link);
     });
   }
   target.querySelectorAll('a[href]').forEach((link) => {
@@ -119,8 +125,13 @@ export function enhanceSourceLinks(target, { basePath = '', fileUrl, onOpen, evi
         fragment.append(text.slice(end, match.index));
         if (entry?.path && entry.quote) {
           const title = entry.headings?.at(-1);
-          const label = [entry.path.split('/').pop(), title, `第${entry.line}行`].filter(Boolean).join(' · ');
-          fragment.append(anchor(`〔${label}〕`, entry.path, '', id));
+          const label = [entry.path.split('/').pop(), title, citedLines(entry.line, entry.quote)].filter(Boolean).join(' · ');
+          const link = anchor(label, entry.path, '', id);
+          link.dataset.citation = String(++citationNumber);
+          link.setAttribute('aria-label', `原文 ${citationNumber}，${label}`);
+          link.className = 'knowledge-evidence-link';
+          link.title = '核对原文 · ' + entry.quote.slice(0, 180);
+          fragment.append(link);
         } else fragment.append('〔原文依据未核验〕');
         end = match.index + value.length;
         changed = true;
@@ -201,12 +212,13 @@ function locateSection(content, pathLabel, sourcePath, heading) {
   pathLabel.append(' ', select);
 }
 
-export function createSourcePreview({ dialog, title, pathLabel, content, fileUrl, resolveUrl, render, contextKey = () => '' }) {
+export function createSourcePreview({ dialog, title, pathLabel, content, fileUrl, resolveUrl, render, contextKey = () => '', onText = () => {} }) {
   let controller = null;
   let objectUrl = '';
   function cancel() {
     controller?.abort();
     controller = null;
+    onText(null);
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = '';
   }
@@ -256,12 +268,13 @@ export function createSourcePreview({ dialog, title, pathLabel, content, fileUrl
         const text = await response.text();
         if (!current()) return;
         content.replaceChildren();
+        const source = text.replace(/\r\n/g, '\n');
+        const match = evidence && locatePassage(source, evidence.quote, evidence.line);
+        onText({ path: sourcePath, text: source, match: match && { quote: evidence.quote, line: match.line } });
         if (evidence) {
-          const source = text.replace(/\r\n/g, '\n');
-          const match = locatePassage(source, evidence.quote, evidence.line);
           if (match) {
             const headings = type.includes('markdown') ? passageHeadings(source, match.line) : [];
-            pathLabel.textContent = [sourcePath, ...headings, `第${match.line}行`].join(' › ');
+            pathLabel.textContent = [sourcePath, ...headings, citedLines(match.line, evidence.quote)].join(' › ');
             if (type.includes('markdown')) {
               render(content, text, sourcePath);
               const blocks = [...content.querySelectorAll('p, li, td, pre, blockquote')]

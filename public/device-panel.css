@@ -1,0 +1,91 @@
+#pair-open { position: relative; white-space: nowrap; }
+#pair-open:is([data-phase="invite"],[data-phase="active"],[data-phase="pending"]) {
+  color: var(--pen);
+  background: var(--selected);
+}
+#pair-open:is([data-phase="invite"],[data-phase="active"],[data-phase="pending"])::after {
+  content: ""; position: absolute; top: 3px; right: 2px; width: 7px; height: 7px;
+  background: var(--good); border: 1px solid var(--paper); border-radius: 50%;
+}
+#pair-dialog {
+  color: var(--ink); font: 14px/1.65 var(--ui);
+  background: var(--paper); margin: auto; padding: 26px 30px;
+  border-radius: 22px; border: 1px solid var(--line); box-shadow: var(--overlay);
+  width: min(476px, calc(100% - 28px)); max-width: none;
+  max-height: calc(100dvh - 38px); overflow: auto; overscroll-behavior: contain;
+}
+#pair-dialog::backdrop { background: #0a172c59; backdrop-filter: blur(3px); }
+#pair-dialog :where(p,h2) { margin: 0; color: var(--quiet); line-height: 1.65; }
+#pair-dialog h2 { font-size: 23px; font-weight: 650; color: var(--ink); line-height: 1.45; margin-top: 2px; }
+#pair-dialog strong { color: var(--ink); font-size: 16px; font-weight: 600; }
+#pair-dialog p { font-size: 13px; }
+#pair-dialog .pd-kicker { color: var(--pen); font-size: 13px; font-weight: 650; }
+#pair-dialog :is(header,footer,.pd-row,.pd-manual > div,.pd-ai,.pd-qr,.pd-divider) {
+  display: flex; align-items: center; gap: 12px; justify-content: space-between;
+}
+#pair-dialog header { align-items: flex-start; padding: 0; border: 0; margin: 0; }
+#pair-dialog footer { padding: 10px 0 0; border-top: 1px solid var(--line); margin-bottom: 0; }
+#pair-dialog section { padding: 0; border: 0; }
+#pair-dialog footer { margin-top: 15px; }
+#pair-dialog section { margin-top: 20px; }
+#pair-dialog :is(button,select) {
+  border-radius: 10px; background: var(--paper); color: var(--copy); font-size: 14px;
+  font-weight: 550; border: 1px solid var(--control); padding: 8px 16px; min-height: 44px;
+}
+#pair-dialog button:enabled:hover { background: var(--hover); }
+#pair-dialog #pd-close { min-height: 36px; width: 36px; padding: 0; display: grid; place-items: center; }
+#pair-dialog :is(#pd-close,#pd-stop,#pd-copy) { border-color: transparent; }
+#pair-dialog #pd-stop { margin-left: auto; color: var(--red); padding: 7px 11px; }
+#pair-dialog #pd-copy { padding: 3px 7px; color: var(--pen); min-height: 36px; font-size: 13px; }
+#pair-dialog .pd-fill { background: var(--pen); color: var(--on-blue); border: 0; width: 100%; }
+#pair-dialog .pd-fill:enabled:hover { background: var(--pen-deep); }
+#pair-dialog button:disabled { opacity: .6; }
+#pair-dialog select { margin-top: 7px; width: 100%; display: block; padding-inline: 10px; font-weight: 400; }
+#pair-dialog label { color: var(--copy); font-weight: 550; }
+#pair-dialog #pd-scope { margin-top: 6px; overflow-wrap: anywhere; }
+#pair-dialog :is(.pd-intro,.pd-check) {
+  display: grid; justify-items: center; gap: 7px; background: var(--wash);
+  border-radius: 15px; text-align: center; padding: 22px 12px; margin-bottom: 20px;
+}
+#pair-dialog .pd-intro svg { margin-bottom: 7px; color: var(--pen); }
+#pair-dialog .pd-note { margin: 9px 0 18px; font-size: 13px; }
+#pair-dialog .pd-qr {
+  background: var(--wash); border: 1px solid var(--line); border-radius: 15px;
+  justify-content: flex-start; padding: 14px; gap: 19px;
+}
+#pair-dialog .pd-qr img {
+  background: white; width: min(47%, 176px); height: auto; border-radius: 9px;
+  flex-shrink: 0; image-rendering: pixelated;
+}
+#pair-dialog .pd-qr p { margin-top: 8px; }
+#pair-dialog .pd-divider { margin: 19px 0 12px; color: var(--quiet); font-size: 12px; }
+#pair-dialog .pd-divider::before,#pair-dialog .pd-divider::after {
+  content: ""; height: 1px; flex: 1; background: var(--line);
+}
+#pair-dialog .pd-manual > div { min-height: 44px; }
+#pair-dialog .pd-manual > div > span { width: 55px; color: var(--quiet); font-size: 13px; flex-shrink: 0; }
+#pair-dialog :is(#pd-code,#pd-compare) { font: 650 27px/1.4 var(--mono); color: var(--pen); letter-spacing: .06em; }
+#pair-dialog #pd-compare { margin-top: 10px; font-size: 35px; }
+#pair-dialog #pd-code { margin-right: auto; }
+#pair-dialog code { margin-right: auto; font: 500 14px/1.4 var(--mono); overflow-wrap: anywhere; user-select: all; }
+#pair-dialog .pd-ai { align-items: flex-start; justify-content: flex-start; cursor: pointer; margin-bottom: 20px; }
+#pair-dialog input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--pen); flex: none; }
+#pair-dialog small { display: block; font-size: 12px; font-weight: 400; color: var(--quiet); margin-top: 3px; }
+#pair-dialog #pd-deny { flex: none; min-width: 24%; }
+#pair-dialog #pd-error { color: var(--copy); padding: 10px 12px; background: var(--wash); margin-top: 12px; border-radius: 8px; }
+#pair-dialog #pd-time { color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; }
+#pair-dialog[aria-busy="true"] section button { pointer-events: none; opacity: .65; }
+@media (max-width: 1000px) {
+  #pair-open { padding-inline: 0; width: 37px; }
+  #pair-open span { display: none; }
+}
+@media (max-width: 480px) {
+  #pair-open { width: 32px; }
+  #pair-dialog { padding: 19px; }
+  #pair-dialog .pd-qr { flex-direction: column; text-align: center; gap: 8px; }
+  #pair-dialog .pd-qr img { width: 162px; }
+  #pair-dialog .pd-qr p { margin-top: 4px; }
+  #pair-dialog .pd-manual > div { gap: 4px; }
+  #pair-dialog .pd-manual > div > span { width: 46px; }
+  #pair-dialog code { font-size: 12px; }
+}

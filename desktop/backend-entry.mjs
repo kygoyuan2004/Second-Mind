@@ -49,6 +49,7 @@ async function close() {
   try {
     if (application) {
       application.desktopActivity.closing = true;
+      application.deviceLink?.close();
       if (application.knowledgeBaseHub) await application.knowledgeBaseHub.close();
       else await application.manager?.close();
       application.server.closeAllConnections?.();

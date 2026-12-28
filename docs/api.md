@@ -115,7 +115,11 @@ Create a task with `POST /api/knowledge/tasks`. Example:
 
 Supported `kind` values are `qa`, `diary`, `plan`, `scratch`, and `video`. `taskMode` is `normal` or, for Q&A when enabled, `deep`. Diary and plan requests may add a date. Attachments use `{name,type,data}` where `data` is the base64 payload without a data-URL prefix. Q&A and note modes accept text, with image/PDF support restricted by the selected model; Qwen 3.8 Max retains the original image/PDF capability. Note attachments are persisted only with the confirmed draft. Server-configured count and byte limits always apply.
 
-Creation returns `201` with a task ID, conversation ID, status, task mode, and knowledge-base identity. Task options and model bindings are fixed on the server. If no model is configured it returns `503 LLM_NOT_CONFIGURED`; local search remains available.
+Creation returns `201` with a task ID, conversation ID, status, task mode, and knowledge-base identity. Task options and model bindings are fixed on the server. Generation without a model returns `503 LLM_NOT_CONFIGURED`. Keyword search and file inventories remain available.
+
+To request an explicit metadata listing, send `{"kind":"qa","prompt":"列出上周修改的笔记","requireInventory":true}` to `POST /api/knowledge/tasks` with the selected knowledge base. The boolean guard rejects unrecognized or incompatible requests with `400 KNOWLEDGE_INVENTORY_ERROR` before dispatch, even when a provider is available. The response includes an `inventoryId` for accepted listings. Inventory results are retained in local conversation history. Modification time describes a file change and does not establish completion.
+
+The manual review UI reuses the authenticated keyword search, source resolution and file routes. It holds excerpts, annotations and selected previous tasks in page memory and creates Markdown in the client. It does not submit a draft, make a model request or save the review to a server. See the [review workflow](review-workflow.md).
 
 | Method and route | Purpose |
 |---|---|

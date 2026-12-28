@@ -1,0 +1,45 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:02.000
+Can a model recover the calculation from the slides alone?
+
+2
+00:00:02.000 --> 00:00:05.760
+Open Video notes and attach the 20-second KV Cache lesson.
+
+3
+00:00:05.760 --> 00:00:10.000
+Request timed notes, the calculations and a quiz question.
+
+4
+00:00:10.000 --> 00:00:13.650
+Qwen4-Max receives four frames from this silent clip.
+
+5
+00:00:13.650 --> 00:00:17.370
+Open the draft to see what the model extracted.
+
+6
+00:00:17.370 --> 00:00:21.820
+For this sequence, the cache uses 8 GiB at BF16 or 4 GiB at FP8.
+
+7
+00:00:21.820 --> 00:00:24.300
+Try the true-or-false question.
+
+8
+00:00:24.300 --> 00:00:27.260
+Each of the four frames has a timestamp. Open one to zoom in.
+
+9
+00:00:27.260 --> 00:00:30.710
+Check the arithmetic on the slide at 00:10.
+
+10
+00:00:30.710 --> 00:00:33.510
+At 00:15, paging reduces fragmentation. Precision sets element size.
+
+11
+00:00:33.510 --> 00:00:38.000
+Confirm to save a Markdown note and four linked images.

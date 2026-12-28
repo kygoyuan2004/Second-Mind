@@ -5,7 +5,7 @@ export const TASK_MODES = Object.freeze({
     maxTurns: 20,
     timeoutMs: 10 * 60_000,
     maxSubagents: 0,
-    description: '默认模式，最多 20 轮，最长 10 分钟，不创建子 Agent。',
+    description: '提问次数不限。每个问题最多执行 20 轮模型推理，最长 10 分钟。',
   }),
   deep: Object.freeze({
     id: 'deep',
@@ -13,7 +13,7 @@ export const TASK_MODES = Object.freeze({
     maxTurns: 50,
     timeoutMs: 30 * 60_000,
     maxSubagents: 2,
-    description: '最多 50 轮，最长 30 分钟，按条件最多使用两个只读子 Agent。',
+    description: '提问次数不限。每个问题最多执行 50 轮模型推理，最长 30 分钟，可使用两个只读子任务。',
   }),
 });
 

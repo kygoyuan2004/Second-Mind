@@ -49,6 +49,41 @@ export class SdkKnowledgeStore extends KnowledgeStore {
       sourceHash: target.exists ? crypto.createHash('sha256').update(current).digest('hex') : null };
   }
 
+  // Images in an unsaved note still live in its private staging directory.
+  // Only public indices are accepted. Temporary filenames never leave the store.
+  async readDraftImage(userId, id, index) {
+    const { directory, draft } = await this.readDraft(userId, id);
+    const image = draft.attachments?.[index];
+    const missing = () => Object.assign(new Error('这张草稿图片无法预览。'), {
+      status: 404, code: 'DRAFT_IMAGE_NOT_FOUND',
+    });
+    if (!Number.isSafeInteger(index) || index < 0 || image?.kind !== 'image'
+        || !/^(?:image\/(?:jpeg|png|webp|gif))$/.test(image.type)
+        || !/^\d+-[0-9a-f-]{36}\.bin$/i.test(image.tempName)) throw missing();
+    try {
+      const file = path.join(directory, image.tempName);
+      const stat = await fs.lstat(file);
+      if (!stat.isFile() || stat.size !== image.bytes || stat.size > 16 * 1024 * 1024) throw missing();
+      const handle = await fs.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+      try {
+        const opened = await handle.stat();
+        if (opened.ino !== stat.ino || opened.dev !== stat.dev || !opened.isFile()) throw missing();
+        const bytes = await handle.readFile();
+        const signature = {
+          'image/jpeg': () => bytes.subarray(0, 3).toString('hex') === 'ffd8ff',
+          'image/png': () => bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a',
+          'image/webp': () => bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP',
+          'image/gif': () => /^GIF8[79]a$/.test(bytes.toString('latin1', 0, 6)),
+        };
+        if (bytes.length !== image.bytes || !signature[image.type]()) throw missing();
+        return { type: image.type, bytes };
+      } finally { await handle.close(); }
+    } catch (error) {
+      if (['ENOENT', 'ELOOP'].includes(error.code)) throw missing();
+      throw error;
+    }
+  }
+
   async saveDraftSerial(userId, id, changes = {}) {
     let record;
     try { record = await this.readDraft(userId, id); }

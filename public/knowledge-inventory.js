@@ -3,7 +3,7 @@ const labels={queued:'等待扫描',scanning:'正在枚举文件',verifying:'正
 const active=new Set(['queued','scanning','verifying']);
 function el(tag,text,cls) { const n=document.createElement(tag); if(text!==undefined)n.textContent=text; if(cls)n.className=cls; return n; }
 function time(value) { return value?new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'不限'; }
-export function mountInventory(host,{id,conversationId,api,fileUrl,onRescan}) {
+export function mountInventory(host,{id,conversationId,api,fileUrl,openSource,onRescan}) {
   const card=el('section',undefined,'knowledge-inventory'); card.dataset.inventoryId=id; host.append(card);
   let cursor='', stack=[],generation=0,timer;
   async function load() {
@@ -13,24 +13,46 @@ export function mountInventory(host,{id,conversationId,api,fileUrl,onRescan}) {
       const r=await api(`/api/knowledge/inventories/${encodeURIComponent(id)}?${query}`);
       if(current!==generation || !card.isConnected)return;
       clearTimeout(timer); card.replaceChildren(); card.dataset.status=r.status;
-      card.append(el('h3',labels[r.status]||r.status),el('p',r.range.disclaimer));
-      card.append(el('p',`${r.range.scope==='all'?'全部普通文件':'Markdown 文件（含 .MD）'} · Asia/Shanghai（北京时间） · ${r.range.source}`));
-      card.append(el('p',`时间区间：[${time(r.range.start)}, ${time(r.range.end)})；起点包含，终点不包含。日期形式的结束值已换算至次日零点。`));
-      card.append(el('p',`已发现 ${r.discovered}／已处理 ${r.processed}${r.matched===null?'':` · 匹配 ${r.matched}`} · 排除 ${r.excludedCount} · 失败 ${r.failedCount} · 变化 ${r.changedCount}`,'inventory-stats'));
-      card.append(el('small',`开始：${time(r.startedAt)}；结束：${r.finishedAt?time(r.finishedAt):'扫描中'}。${r.range.exclusions}`));
+      card.append(el('h3', labels[r.status] || r.status));
+      const scopeLabel = r.range.scope === 'all' ? '全部普通文件' : 'Markdown 笔记';
+      const stats = r.matched === null ? `已处理 ${r.processed} / ${r.discovered}` : `匹配 ${r.matched}`;
+      card.append(el('p', `${scopeLabel} · ${stats} · 按最后修改时间筛选`, 'inventory-stats'));
+      card.append(el('p', r.range.disclaimer));
+      const info = el('details');
+      info.open = Boolean(r.failedCount || r.changedCount);
+      info.append(el('summary', `范围与扫描记录 · 排除 ${r.excludedCount} · 失败 ${r.failedCount} · 变化 ${r.changedCount}`));
+      info.append(el('p',`${r.range.scope==='all'?'全部普通文件':'Markdown 文件（含 .MD）'} · Asia/Shanghai（北京时间） · ${r.range.source}`));
+      info.append(el('p',`时间区间：[${time(r.range.start)}, ${time(r.range.end)})；起点包含，终点不包含。日期形式的结束值已换算至次日零点。`));
+      info.append(el('p', `已发现 ${r.discovered} / 已处理 ${r.processed}`));
+      info.append(el('small',`开始：${time(r.startedAt)}；结束：${r.finishedAt?time(r.finishedAt):'扫描中'}。${r.range.exclusions}`));
+      card.append(info);
       if(r.entries.length) {
         const wrap=el('div',undefined,'inventory-table-wrap'),table=el('table'),head=el('tr');
-        for(const title of ['文件','大小','最后修改时间（北京时间）'])head.append(el('th',title));
+        for (const title of ['文件', '大小', '最后修改时间（北京时间）']) {
+          const th = el('th', title);
+          th.scope = 'col';
+          head.append(th);
+        }
         const thead=el('thead'); thead.append(head); const tbody=el('tbody');
-        for(const f of r.entries) {const row=el('tr'),cell=el('td'),link=el('a',f.path); link.href=fileUrl(f.path);link.target='_blank';link.rel='noopener';cell.append(link);row.append(cell,el('td',`${f.size.toLocaleString()} B`),el('td',time(f.mtime)));tbody.append(row);}
+        for(const f of r.entries) {const row=el('tr'),cell=el('td'),link=el('a',f.path); link.href=fileUrl(f.path);link.target='_blank';link.rel='noopener';cell.append(link);
+          if (openSource && /\.(md|txt)$/iu.test(f.path)) {
+            const preview = el('button', '预览', 'inventory-preview');
+            preview.type = 'button';
+            preview.setAttribute('aria-label', '预览 ' + f.path);
+            preview.addEventListener('click', () => openSource(f.path));
+            cell.append(' ', preview);
+          }
+          row.append(cell,el('td',`${f.size.toLocaleString()} B`),el('td',time(f.mtime)));tbody.append(row);}
         table.append(thead,tbody);wrap.append(table);card.append(wrap);
       } else if(!active.has(r.status)) card.append(el('p',r.status==='completed'?'没有符合范围的文件。':'本次没有可显示的匹配文件；请查看扫描缺口。'));
       const nav=el('div',undefined,'inventory-actions');
       const button=(label,handler,disabled=false)=>{const b=el('button',label);b.type='button';b.disabled=disabled;b.onclick=()=>{b.disabled=true;Promise.resolve(handler()).catch(e=>{card.append(el('p',e.message));b.disabled=false;});};nav.append(b);};
       if(!active.has(r.status)) {
-        button('上一页',()=>{cursor=stack.pop()||'';return load();},!stack.length);
-        nav.append(el('span',`${r.matched?Math.floor(r.offset/50)+1:0} / ${Math.ceil(r.matched/50)} 页（每页 50 条）`));
-        button('下一页',()=>{stack.push(cursor);cursor=r.nextCursor;return load();},!r.nextCursor);
+        if (stack.length || r.nextCursor) {
+          button('上一页', () => { cursor = stack.pop() || ''; return load(); }, !stack.length);
+          nav.append(el('span', `${Math.floor(r.offset / 50) + 1} / ${Math.ceil(r.matched / 50)} 页（每页 50 条）`));
+          button('下一页', () => { stack.push(cursor); cursor = r.nextCursor; return load(); }, !r.nextCursor);
+        }
         const scope=el('select');scope.setAttribute('aria-label','文件清单范围');for(const [value,label]of [['markdown','Markdown 笔记'],['all','全部文件（含图片和附件）']]){const o=el('option',label);o.value=value;o.selected=value===r.range.scope;scope.append(o);}nav.append(scope);
         button('重新扫描',()=>onRescan({scope:scope.value,start:r.range.start||undefined,end:r.range.end||undefined,timeZone:'Asia/Shanghai',allTime:r.range.start===null}));
       } else {

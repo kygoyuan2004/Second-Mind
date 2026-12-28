@@ -540,7 +540,8 @@ export class KnowledgeAgentManager {
   persistConversations() {
     const snapshot = {
       version: 1,
-      conversations: [...this.conversations.values()],
+      // Paired browsers use isolated, in-memory conversations for this link only.
+      conversations: [...this.conversations.values()].filter(item => !String(item.userId).startsWith('paired:')),
     };
     const operation = async () => {
       const temporary = `${this.conversationFile}.${process.pid}.${crypto.randomUUID()}.tmp`;
@@ -785,7 +786,7 @@ export class KnowledgeAgentManager {
     const { model, effort } = resolveModelSelection(body.model || this.defaultModelId, body.effort, {
       catalog: modelCatalog,
     });
-    this.validateTaskModel?.(userId, body, model, effort);
+    const pairedChat = this.validateTaskModel?.(userId, body, model, effort)?.pairedChat === true;
     if (kind === 'video' && !model.modalities?.includes('image')) {
       throw agentError(400, '视频整理请选择 支持图像输入的模型。', 'VIDEO_MODEL_NOT_VISUAL');
     }
@@ -815,8 +816,7 @@ export class KnowledgeAgentManager {
         conversation.userId !== userId ||
         conversation.kind !== 'qa' ||
         kind !== 'qa' ||
-        storedSelection.model.id !== model.id ||
-        storedSelection.effort.id !== effort.id ||
+        (!pairedChat && (storedSelection.model.id !== model.id || storedSelection.effort.id !== effort.id)) ||
         (!conversation.inventoryOnly && Boolean(conversation.webSearch) !== webSearch)
       ) {
         throw agentError(404, '对话不存在或设置已改变，请新建对话。', 'CONVERSATION_NOT_FOUND');
@@ -914,6 +914,7 @@ export class KnowledgeAgentManager {
       draftId: null,
       root: this.store.root,
       isolateSdkFiles,
+      pairedChat,
       hybridSearchEnabled: this.hybridSearchEnabled,
       subagentsEnabled: this.subagentsEnabled,
       subagentToolUseIds: new Set(),
@@ -925,7 +926,9 @@ export class KnowledgeAgentManager {
       throw error;
     }
     this.tasks.set(task.id, task);
-    if (conversation.inventoryOnly) { conversation.modelId=model.id; conversation.effortId=effort.id; conversation.webSearch=webSearch; conversation.inventoryOnly=false; }
+    if (conversation.inventoryOnly || pairedChat) {
+      Object.assign(conversation, { modelId: model.id, effortId: effort.id, webSearch, inventoryOnly: false });
+    }
     conversation.taskModeId = taskMode.id;
     conversation.learningReview = learningReview;
     conversation.messages.push({
@@ -1138,7 +1141,7 @@ export class KnowledgeAgentManager {
   }
 
   handleSdkMessage(task, conversation, message) {
-    if (message.session_id && task.kind === 'qa') conversation.sdkSessionId = message.session_id;
+    if (message.session_id && task.kind === 'qa' && !task.pairedChat) conversation.sdkSessionId = message.session_id;
     if (message.type === 'system' && message.subtype === 'thinking_tokens') {
       this.emit(task, 'thinking', {
         estimatedTokens: Math.max(0, Number(message.estimated_tokens) || 0),

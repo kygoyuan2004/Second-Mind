@@ -1,0 +1,65 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:02.000
+How can I use the same notes on my phone?
+
+2
+00:00:02.000 --> 00:00:05.200
+Open Connect devices on the computer.
+
+3
+00:00:05.200 --> 00:00:08.410
+Choose a trusted network address and create an invitation.
+
+4
+00:00:08.410 --> 00:00:11.140
+Scan the code or enter the address and pairing code.
+
+5
+00:00:11.140 --> 00:00:14.120
+Compare the digits on both screens, then approve on the host.
+
+6
+00:00:14.120 --> 00:00:17.510
+Allow AI questions. The shared library stays read-only.
+
+7
+00:00:17.510 --> 00:00:21.190
+Choose Qwen4-Max on the phone.
+
+8
+00:00:21.190 --> 00:00:24.610
+This model offers four effort levels. Start with Low.
+
+9
+00:00:24.610 --> 00:00:29.360
+Why does a longer chat use more memory?
+
+10
+00:00:29.360 --> 00:00:31.970
+Cached keys and values are reused during decoding.
+
+11
+00:00:31.970 --> 00:00:34.750
+Open the cited sentence from the note on the host.
+
+12
+00:00:34.750 --> 00:00:37.810
+Keep the conversation and change the effort to Medium.
+
+13
+00:00:37.810 --> 00:00:41.640
+Will paging alone cut memory use in half?
+
+14
+00:00:41.640 --> 00:00:46.840
+Check another note to distinguish paging from lower precision.
+
+15
+00:00:46.840 --> 00:00:51.320
+Disable AI on the host. Search remains available.
+
+16
+00:00:51.320 --> 00:00:55.000
+End sharing to disconnect the other device.

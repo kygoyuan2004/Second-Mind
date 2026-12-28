@@ -24,14 +24,14 @@ const htmlValidator = new HtmlValidate({
   extends: ['html-validate:recommended'],
 });
 const SCREENSHOT_DIMENSIONS = new Map([
-  ['second-mind-qa.png', [1440, 1050]],
-  ['second-mind-execution.png', [1440, 1050]],
+  ['second-mind-qa.png', [1920, 1080]],
+  ['second-mind-execution.png', [1920, 1080]],
   ['second-mind-provider-config.png', [1440, 1050]],
-  ['second-mind-diary.png', [1280, 960]],
-  ['second-mind-plan.png', [1280, 960]],
-  ['second-mind-source.png', [1440, 1050]],
-  ['second-mind-schedule.png', [1280, 960]],
-  ['second-mind-mobile.png', [360, 800]],
+  ['second-mind-diary.png', [1920, 1080]],
+  ['second-mind-plan.png', [1920, 1080]],
+  ['second-mind-source.png', [1920, 1080]],
+  ['second-mind-schedule.png', [1920, 1080]],
+  ['second-mind-mobile.png', [1080, 1740]],
 ]);
 
 function fail(message) {
@@ -164,6 +164,13 @@ async function validateReference(reference, htmlRelative, htmlByPath, descriptio
   if (hashIndex !== -1 && reference.slice(hashIndex + 1)) {
     const fragment = decodeURIComponent(reference.slice(hashIndex + 1));
     const targetRelative = path.relative(SITE_OUTPUT, target).split(path.sep).join('/');
+    if (targetRelative === 'assets/videos/full-tour.mp4') {
+      // Media fragments seek in time. Only the nine chapter boundaries are valid here.
+      if (!/^t=(?:0|18|36|55|72|90|108|126|144)$/u.test(fragment)) {
+        fail(htmlRelative + ': invalid chapter fragment ' + fragment);
+      }
+      return;
+    }
     const targetHtml = htmlByPath.get(targetRelative) ?? await readFile(target, 'utf8');
     if (!new Set(idsIn(targetHtml)).has(fragment)) {
       fail(`${htmlRelative}: missing fragment #${fragment} in ${targetRelative}`);
@@ -181,7 +188,7 @@ function validateFragment(reference, html, htmlRelative) {
 
 function validateMetadata(html, htmlRelative, locale) {
   const site = 'https://kygoyuan2004.github.io/Second-Mind/';
-  const suffix = htmlRelative.includes('download/') ? 'download/' : '';
+  const suffix = htmlRelative.replace(/^en\//u, '').replace(/index\.html$/u, '');
   const zh = site + suffix;
   const en = site + 'en/' + suffix;
   const expected = locale === 'zh-CN' ? { canonical: zh, alternate: en } : { canonical: en, alternate: zh };
@@ -226,8 +233,10 @@ function validateMetadata(html, htmlRelative, locale) {
   if (metaContent(html, 'property', 'og:url') !== expected.canonical) {
     fail(`${htmlRelative}: og:url does not match the canonical URL`);
   }
-  if (metaContent(html, 'property', 'og:image') !== 'https://kygoyuan2004.github.io/Second-Mind/assets/second-mind-qa.png') {
-    fail(`${htmlRelative}: og:image does not use the Pages base path`);
+  const card = SITE_BASE + 'assets/share-' + (locale === 'zh-CN' ? 'zh' : 'en') + '.jpg';
+  if (metaContent(html, 'property', 'og:image') !== 'https://kygoyuan2004.github.io' + card ||
+      metaContent(html, 'property', 'og:image:width') !== '1200' || metaContent(html, 'property', 'og:image:height') !== '630') {
+    fail(`${htmlRelative}: incorrect localized Open Graph card or dimensions`);
   }
 }
 
@@ -443,9 +452,9 @@ function validatePrivacy(files) {
   if (/(?:googletagmanager|google-analytics|plausible\.io|segment\.com|hotjar|mixpanel|matomo)/i.test(combined)) {
     fail('site source includes a tracking or analytics endpoint');
   }
-  const javascript = files.get('site.js') ?? '';
+  const javascript = [...files].filter(([name]) => name.endsWith('.js')).map(([, code]) => code).join('\n');
   if (/(?:document\.cookie|localStorage|sessionStorage|sendBeacon|XMLHttpRequest|\bfetch\s*\()/i.test(javascript)) {
-    fail('site.js performs storage, cookie, or network operations');
+    fail('Site JavaScript performs storage, cookie, or network operations');
   }
   if (/[—–]/u.test(combined)) fail('site source contains a visible em dash or en dash character');
 }
@@ -489,7 +498,8 @@ async function main() {
     else fail(message);
   }
 
-  const expectedFiles = ['.nojekyll', 'index.html', 'en/index.html', 'download/index.html', 'en/download/index.html', 'assets/second-mind-hero.png', 'styles.css', 'site.js'];
+  const expectedFiles = ['.nojekyll', 'index.html', 'en/index.html', 'download/index.html', 'en/download/index.html', 'assets/second-mind-hero.png',
+    'assets/share-zh.jpg', 'assets/share-en.jpg', 'styles.css', 'site.js'];
   for (const relative of expectedFiles) {
     if (!(await isFile(path.join(SITE_OUTPUT, relative)))) fail(`dist/${relative}: expected build output is missing`);
   }
@@ -498,11 +508,14 @@ async function main() {
   for (const relative of await walkFiles(SITE_SOURCE)) {
     sourceFiles.set(relative, await readFile(path.join(SITE_SOURCE, relative), 'utf8'));
   }
+  for (const file of ['assets/knowledge-review-format.js', 'assets/knowledge-review-export.js', 'assets/knowledge-carry.js']) {
+    sourceFiles.set(file, await readFile(path.join(SITE_OUTPUT, file), 'utf8'));
+  }
   validatePrivacy(sourceFiles);
   validateCss(sourceFiles.get('styles.css') ?? '');
 
   const htmlByPath = new Map();
-  for (const page of ['index.html', 'en/index.html', 'download/index.html', 'en/download/index.html']) {
+  for (const page of ['index.html', 'en/index.html', 'download/index.html', 'en/download/index.html', 'try/index.html', 'en/try/index.html']) {
     htmlByPath.set(page, await readFile(path.join(SITE_OUTPUT, page), 'utf8'));
   }
   validatePrivacy(new Map([...sourceFiles, ...htmlByPath]));
@@ -514,7 +527,14 @@ async function main() {
     await validateHtmlSyntax(html, htmlRelative);
     validateMetadata(html, htmlRelative, locale);
     validateAccessibility(html, htmlRelative);
-    if (htmlRelative.includes('download/')) {
+    if (htmlRelative.includes('try/')) {
+      if (!html.includes("connect-src 'none'") || !html.includes("form-action 'none'")) {
+        fail(htmlRelative + ': the in-browser trial must block connections and form submissions');
+      }
+      for (const id of ['note-lines', 'local-files', 'download-note', 'copy-note', 'export-text', 'offline-download']) {
+        if (!idsIn(html).includes(id)) fail(htmlRelative + ': missing trial control ' + id);
+      }
+    } else if (htmlRelative.includes('download/')) {
       const keys = sectionSyncKeys(html);
       for (const platform of ['windows', 'macos', 'linux', 'docker']) {
         if (!keys.includes('platform-' + platform)) fail(htmlRelative + ': missing ' + platform);
@@ -530,6 +550,34 @@ async function main() {
       if (!html.includes('xattr -dr com.apple.quarantine') || !html.includes('SHA256SUMS.txt')) fail(htmlRelative + ': missing installation instructions');
     } else {
       validateClaims(html, htmlRelative, locale);
+      const language = locale === 'en' ? 'en' : 'zh';
+      // The mobile walkthrough and every short must have a poster, file
+      // and language-specific captions, even for the on-demand dialog.
+      for (const chapter of ['device-link', 'quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-video-notes', 'full-tour']) {
+        const base = SITE_BASE + 'assets/videos/' + chapter;
+        if (!html.includes(base + '.mp4')) fail(htmlRelative + ': missing chapter ' + chapter);
+        for (const suffix of ['.mp4', '.jpg', '-' + language + '.vtt']) {
+          await validateReference(base + suffix, htmlRelative, htmlByPath, 'local recording');
+        }
+      }
+      for (const tag of tags(html, 'video')) {
+        if (attribute(tag, 'preload') !== 'none' || !/\bcontrols\b/.test(tag)) {
+          fail(htmlRelative + ': provide controls and defer loading media');
+        }
+      }
+      const tourBase = SITE_BASE + 'assets/videos/full-tour.mp4';
+      for (const point of [0, 18, 36, 55, 72, 90, 108, 126, 144]) {
+        if (!html.includes('href="' + tourBase + '#t=' + point + '" data-tour="' + point + '"') ||
+            !html.includes('data-moment="' + point + '"')) fail(htmlRelative + ': missing chapter ' + point);
+      }
+      const recording = SITE_BASE + 'assets/videos/review-' + language;
+      for (const attr of ['src="' + recording + '.mp4"', 'src="' + recording + '.vtt"', 'poster="' + recording + '.jpg"']) {
+        if (!html.includes(attr)) fail(htmlRelative + ': missing matching media ' + attr);
+      }
+      if (/\b(?:autoplay|loop)\b/u.test(tags(html, 'video').join(' '))) fail(htmlRelative + ': recordings require explicit playback');
+      if (!html.includes('href="' + SITE_BASE + (language === 'en' ? 'en/' : '') + 'try/"')) {
+        fail(htmlRelative + ': browser trial must be reachable without installing an app');
+      }
       const download = SITE_BASE + (locale === 'en' ? 'en/' : '') + 'download/';
       if (!html.includes('class="button primary" href="' + download + '"')) fail(htmlRelative + ': missing home download button');
     }
@@ -542,6 +590,7 @@ async function main() {
       ...tags(html, 'img').map((tag) => ['image', attribute(tag, 'src')]),
       ...tags(html, 'video').map((tag) => ['video', attribute(tag, 'src')]),
       ...tags(html, 'video').map((tag) => ['poster', attribute(tag, 'poster')]),
+      ...tags(html, 'track').map((tag) => ['captions', attribute(tag, 'src')]),
       ...tags(html, 'source').map((tag) => ['media source', attribute(tag, 'src')]),
       ...linkTagsByRel(html, 'icon').map((tag) => ['icon', attribute(tag, 'href')]),
       ...linkTagsByRel(html, 'stylesheet').map((tag) => ['stylesheet', attribute(tag, 'href')]),
@@ -585,7 +634,7 @@ async function main() {
     fail(`external link check: ${issue}`);
   }
 
-  for (const relative of ['index.html', 'download/index.html']) {
+  for (const relative of ['index.html', 'download/index.html', 'try/index.html']) {
     const chinese = sectionSyncKeys(htmlByPath.get(relative));
     const english = sectionSyncKeys(htmlByPath.get('en/' + relative));
     if (JSON.stringify(chinese) !== JSON.stringify(english)) fail(relative + ': synchronized section keys differ');

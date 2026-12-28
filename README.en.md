@@ -1,6 +1,8 @@
 <p align="center">
-  <a href="docs/assets/second-mind-hero.png"><img src="docs/assets/second-mind-hero.png" alt="Second Mind · An owl among notes under a purple sky" width="820"></a>
+  <a href="docs/review-workflow.md"><img src="docs/assets/share-en.jpg" width="790" alt="Ask your notes. Check the source. Can speculative decoding speed up the first token?"></a>
 </p>
+
+<p align="center"><a href="docs/device-link.md">Pair a second device · setup guide in Chinese</a></p>
 
 <p align="center"><strong>Ask your notes a question and follow the citations back to the source.</strong></p>
 
@@ -23,6 +25,10 @@
 </p>
 
 Second Mind is a self-hosted Obsidian workspace for one administrator. The Claude Agent SDK searches and reads notes in the selected Vault. Diaries, plans and scratch notes start as drafts and reach the Vault only after you confirm.
+
+**“Will speculative decoding speed up my first token?”** Connect a model in the app, ask the three example notes, check a citation, ask a follow-up and save the exchange with its sources. To [replay a recorded answer and export a study note](docs/review-workflow.md#english) without a key, run `npm ci` followed by `npm run demo:review` in this development branch. Published installers already support AI Q&A. The sample and export features are in development.
+
+[Full tour with Mandarin narration](docs/assets/videos/full-tour.mp4) ([English captions](docs/assets/videos/full-tour-en.vtt)) · [Watch the 45-second demo](docs/assets/videos/review-en.mp4) · [Pair a device and choose a model](docs/assets/pairing/device-link.mp4) · [Read the three sample notes](desktop/review-notes/en/) · [Choose between Pi Agent and Claude SDK](https://kygoyuan2004.github.io/Second-Mind/en/download/)
 
 ![A learning review distinguishes a working baseline from an unconfirmed reproduction and cites the original demo notes](docs/assets/second-mind-qa.png)
 
@@ -75,7 +81,7 @@ Local and remote Q&A were tested on Windows 11 x64. Windows 10 x64 desktop insta
 ## Features
 
 - **Search and cite.** Use keyword, semantic or hybrid search. Open a result or an answer citation to jump to the matching passage in the original note.
-- **Normal and deep Q&A.** Normal Q&A allows up to 20 turns in 10 minutes. Deep Q&A allows up to 50 turns in 30 minutes and can call up to two read-only subagents when needed. Reopen a conversation after a refresh or resume its SDK session after a restart.
+- **Normal and deep Q&A.** Second Mind does not cap the number of questions. For each question, normal mode allows up to 20 model steps in 10 minutes. Deep mode allows up to 50 steps in 30 minutes and can call up to two read-only subagents when needed. Reopen a conversation after a refresh or resume its SDK session after a restart.
 - **Review a week of learning.** The agent lists notes for the requested dates before reading them. The review distinguishes completed work, work in progress and plans, and reports gaps in coverage.
 - **Review before writing.** Diaries, plans, scratch notes and video notes start as **editable Markdown drafts**. Review the text and select plan items before confirming. The app saves the note and adds selected items to their scheduled dates. It checks for concurrent edits and keeps a recovery copy before replacing a note.
 - **Read attachments.** Qwen 3.8 Max accepts images and PDFs. Audio and video can be transcribed locally. The app can also extract video frames for the model.

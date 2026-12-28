@@ -1,0 +1,29 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:01.680
+Why do longer chats need more memory?
+
+2
+00:00:01.680 --> 00:00:05.040
+Choose a model and reasoning level on your phone.
+
+3
+00:00:05.040 --> 00:00:07.440
+Ask your notes how memory grows with chat history.
+
+4
+00:00:07.440 --> 00:00:10.640
+Open the source. Previous keys and values remain cached.
+
+5
+00:00:10.640 --> 00:00:13.600
+Switch to Medium. Would paging halve the cache?
+
+6
+00:00:13.600 --> 00:00:16.400
+Paging reduces fragmentation. Precision sets the element size.
+
+7
+00:00:16.400 --> 00:00:20.000
+Check the lesson on desktop. BF16 to FP8 takes this cache from 8 GiB to 4 GiB.

@@ -1,0 +1,49 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:02.000
+Do only 1% of requests miss the deadline?
+
+2
+00:00:02.000 --> 00:00:07.250
+Does P99 tell us how many requests take over 1 ms?
+
+3
+00:00:07.250 --> 00:00:10.300
+Qwen4-Max searches a collection of 50 notes.
+
+4
+00:00:10.300 --> 00:00:13.800
+The 99th percentile here is 1.451 ms.
+
+5
+00:00:13.800 --> 00:00:17.140
+Open a citation to check the original definition.
+
+6
+00:00:17.140 --> 00:00:20.250
+A second passage flags the different thresholds.
+
+7
+00:00:20.250 --> 00:00:25.300
+What if 37 out of 1,000 ran over?
+
+8
+00:00:25.300 --> 00:00:28.000
+The next question keeps the same deadline.
+
+9
+00:00:28.000 --> 00:00:31.800
+Count samples above 1 ms and divide by the total.
+
+10
+00:00:31.800 --> 00:00:37.120
+Check the calculation against the original note.
+
+11
+00:00:37.120 --> 00:00:40.900
+Preview the answer before exporting it.
+
+12
+00:00:40.900 --> 00:00:45.000
+Save both turns and their citations as Markdown.

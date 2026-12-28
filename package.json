@@ -1,5 +1,6 @@
 {
   "name": "second-mind",
+  "desktopName": "second-mind.desktop",
   "version": "0.2.1",
   "description": "Self-hosted Obsidian knowledge workspace powered by the Claude Agent SDK",
   "type": "module",
@@ -14,7 +15,11 @@
     "check": "node scripts/check.mjs",
     "site:build": "node scripts/site-build.mjs",
     "site:check": "node scripts/site-check.mjs",
+    "site:test": "node scripts/test-download-browser.mjs",
     "docs:screenshots": "node scripts/capture-screenshots.mjs",
+    "demo:review": "node scripts/demo-review.mjs",
+    "demo:cards": "node scripts/render-review-cards.mjs",
+    "demo:record": "node scripts/record-review.mjs",
     "test": "node scripts/run-tests.mjs",
     "test:coverage": "node scripts/run-tests.mjs --experimental-test-coverage",
     "index": "node scripts/reindex.mjs",
@@ -39,13 +44,17 @@
     "dompurify": "3.4.18",
     "katex": "0.18.10",
     "marked": "18.0.7",
+    "qrcode-generator": "2.0.4",
     "tavily-mcp": "0.2.22",
+    "tweetnacl": "1.0.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "electron": "44.11.5",
     "electron-builder": "26.15.3",
+    "esbuild": "0.28.1",
+    "fflate": "0.8.2",
     "html-validate": "11.13.0"
   },
   "main": "desktop/main.mjs",

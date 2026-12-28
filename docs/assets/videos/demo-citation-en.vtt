@@ -1,0 +1,45 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:02.000
+Does tiling limit what a model can attend to?
+
+2
+00:00:02.000 --> 00:00:07.350
+A GPU processes a 16 × 16 tile. How far can the model see?
+
+3
+00:00:07.350 --> 00:00:10.200
+Qwen finds the difference between a tile and a window.
+
+4
+00:00:10.200 --> 00:00:13.050
+Full attention still processes all permitted tiles.
+
+5
+00:00:13.050 --> 00:00:16.300
+Open the citation and check line 7.
+
+6
+00:00:16.300 --> 00:00:19.930
+Compare that with a local attention window.
+
+7
+00:00:19.930 --> 00:00:23.020
+Clip the useful sentence to My Review.
+
+8
+00:00:23.020 --> 00:00:27.180
+Mark it as a takeaway and add your own interpretation.
+
+9
+00:00:27.180 --> 00:00:31.150
+Set a next step. Draw a comparison diagram.
+
+10
+00:00:31.150 --> 00:00:33.830
+Check that the excerpt still matches the original.
+
+11
+00:00:33.830 --> 00:00:36.000
+Download the review with its source and next step.

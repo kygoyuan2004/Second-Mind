@@ -50,16 +50,24 @@ test('Electron shell runs the real local backend, isolates remote connections, a
     env.XDG_CACHE_HOME = path.join(fixture, 'desktop-cache');
   }
   delete env.ELECTRON_RUN_AS_NODE;
+  const sandboxed = process.env.SECOND_MIND_TEST_SANDBOX === '1';
   application = await _electron.launch({
+    chromiumSandbox: sandboxed,
     ...(packagedExecutable ? { executablePath: path.resolve(packagedExecutable) } : {}),
-    args: [...(process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu', ...(useSystemKeyring ? ['--password-store=gnome-libsecret'] : [])] : []), ...(packagedExecutable ? [] : [appRoot])],
+    args: [...(process.platform === 'linux' ? [...(sandboxed ? [] : ['--no-sandbox']), '--disable-gpu', ...(useSystemKeyring ? ['--password-store=gnome-libsecret'] : [])] : []), ...(packagedExecutable ? [] : [appRoot])],
     env,
     timeout: 30_000,
   });
+  if (sandboxed) assert.equal(await application.evaluate(({ app }) => app.commandLine.hasSwitch('no-sandbox')), false);
   const page = await application.firstWindow();
   await page.waitForLoadState('domcontentloaded');
   assert.equal(await page.locator('h1').textContent(), '你的知识，随时继续。');
   assert.equal(await page.locator('#use-local-button').isDisabled(), true);
+  await expect(page.locator('#create-demo-button')).toBeVisible();
+  await expect(page.locator('#vault-empty strong')).toContainText('第一个字');
+  await expect(page.locator('#vault-empty')).toContainText('连接模型后可以自己问');
+  await expect(page.locator('#create-demo-button')).toBeInViewport();
+  await page.screenshot({ path: path.join(build, 'desktop-first-run.png') });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await application.evaluate(async ({ dialog, safeStorage }, { selectedPath, useSystemKeyring }) => {
@@ -121,8 +129,86 @@ test('Electron shell runs the real local backend, isolates remote connections, a
   const unauthenticated = await fetch(`${localState.backend.origin}/api/session`);
   assert.equal(unauthenticated.status, 401);
 
+  // An already open desktop can offer a link without reloading the draft.
+  // A separate ephemeral partition acts as the second device on loopback.
+  await localPage.fill('#knowledge-prompt', '保留这一行草稿');
+  await page.locator('#connections-button').click();
+  await page.locator('#host-devices').click();
+  await expect(localPage.locator('#pd-off')).toBeVisible({ timeout: 10000 });
+  await expect(localPage.locator('#knowledge-prompt')).toHaveValue('保留这一行草稿');
+  await localPage.selectOption('#pd-address', '127.0.0.1');
+  await localPage.click('#pd-start');
+  await expect(localPage.locator('#pd-invite')).toBeVisible();
+  const readerUrl = new URL(await localPage.locator('#pd-url').innerText());
+  const pairingCode = (await localPage.locator('#pd-code').innerText()).replace(/\s/g, '');
+  assert.equal(readerUrl.hostname, '127.0.0.1');
+  assert.notEqual(readerUrl.origin, localState.backend.origin);
+  await page.locator('#connections-button').click();
+  await page.fill('#device-address', readerUrl.host);
+  await page.click('#join-device');
+  await expect.poll(() => application.windows().some(win => win.url().startsWith(readerUrl.origin))).toBeTruthy();
+  const guest = application.windows().find(win => win.url().startsWith(readerUrl.origin));
+  await guest.fill('#code', pairingCode);
+  await guest.click('#join');
+  await expect(guest.locator('#check')).toBeVisible();
+  const comparison = await guest.locator('#check').innerText();
+  assert.equal(await guest.evaluate(() => typeof window.secondMindDesktop), 'undefined');
+  await page.click('#connections-button');
+  await page.click('#use-local-button');
+  await expect(localPage.locator('#pd-compare')).toHaveText(comparison, { timeout: 8000 });
+  await expect(localPage.locator('#pd-ai')).not.toBeChecked();
+  await localPage.click('#pd-approve');
+  await expect(localPage.locator('#pd-active')).toBeVisible();
+  await page.click('#connections-button');
+  await page.click('#back-device');
+  await expect(guest.locator('#reader')).toBeVisible({ timeout: 8000 });
+  await expect(guest.locator('#ask')).toBeHidden();
+  await guest.fill('#query', '关键词检索');
+  await guest.click('#send');
+  await expect(guest.locator('.source').first()).toContainText('测试笔记.md');
+  await guest.screenshot({ path: path.join(build, 'desktop-paired.png') });
+  await guest.click('#leave');
+  await page.click('#connections-button');
+  await page.click('#use-local-button');
+  await expect(localPage.locator('#pd-off')).toBeVisible({ timeout: 8000 });
+  await localPage.click('#pd-close');
+  assert.deepEqual((await page.evaluate(() => window.secondMindDesktop.getState())).preferences.connections, []);
+  await localPage.fill('#knowledge-prompt', '');
+
   const selectedKnowledgeBase = await localPage.locator('#knowledge-base-select').inputValue();
   assert.ok(selectedKnowledgeBase && selectedKnowledgeBase !== 'default', 'desktop generated registry ID is selected');
+  // Fresh desktop workspaces have no provider. Exercise the real loopback
+  // backend, file link, captured line and Electron save path before setup.
+  const exportPath = path.join(fixture, '回顾 导出.md');
+  await application.evaluate(({ app, dialog }, { fixture, exportPath }) => {
+    app.setPath('downloads', fixture);
+    dialog.testSaveChoices = [];
+    dialog.showSaveDialogSync = (_window, options) => {
+      dialog.testSaveChoices.push(options.defaultPath);
+      return dialog.testSaveChoices.length > 1 ? exportPath : undefined;
+    };
+  }, { fixture, exportPath });
+  await expect(localPage.locator('#knowledge-send')).toHaveText('搜原文');
+  await localPage.fill('#knowledge-prompt', '关键词检索');
+  await localPage.click('#knowledge-send');
+  await localPage.locator('.knowledge-search-result').first().click();
+  await localPage.click('#knowledge-clip .clip-main');
+  await localPage.locator('#knowledge-clip button:has-text("查看回顾")').click();
+  const review = localPage.locator('#knowledge-review');
+  await review.locator('[data-check]').click();
+  await expect(review.locator('.review-ok')).toBeVisible();
+  const readChoices = () => application.evaluate(({ dialog }) => dialog.testSaveChoices);
+  await review.locator('[data-download]').click();
+  await expect.poll(readChoices).toHaveLength(1);
+  assert.match(path.basename((await readChoices())[0]), /^Second-Mind-\d{4}-\d\d-\d\d\.md$/u);
+  await assert.rejects(fs.access(exportPath), { code: 'ENOENT' });
+  await review.locator('[data-download]').click();
+  await expect.poll(readChoices).toHaveLength(2);
+  await expect.poll(() => fs.readFile(exportPath, 'utf8').catch(() => ''), { timeout: 8000 })
+    .toContain('[[测试笔记.md]] · 第 3 行（已复核）');
+  await review.locator('[data-close]').click();
+  await localPage.click('#knowledge-find-dialog header button');
+  assert.equal(await fs.readFile(path.join(vault, '测试笔记.md'), 'utf8'), '# 桌面测试\n\n这是关键词检索与文件路径测试。\n');
   const adminLink = localPage.locator('.knowledge-drive-back');
   await expect(adminLink).toHaveAttribute('href', `/admin-config.html?knowledgeBaseId=${encodeURIComponent(selectedKnowledgeBase)}`);
   await adminLink.click();
@@ -185,4 +271,46 @@ test('Electron shell runs the real local backend, isolates remote connections, a
   assert.equal(stoppedState.preferences.vaults.length, 0);
   assert.equal(stoppedState.home, true);
   await fs.access(path.join(anotherVault, '独立笔记.md'));
+
+  // Start over with the bundled sample, using only a temporary parent.
+  await application.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] });
+  });
+  await page.evaluate(() => window.secondMindDesktop.createDemo());
+  assert.equal((await page.evaluate(() => window.secondMindDesktop.getState())).preferences.vaults.length, 0);
+  await application.evaluate(({ dialog }, selectedPath) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selectedPath] });
+  }, await fs.realpath(fixture));
+  await page.locator('#create-demo-button').click();
+  await expect.poll(async () => {
+    const state = await page.evaluate(() => window.secondMindDesktop.getState());
+    return state.mode === 'local' && !state.operation && !state.home;
+  }, { timeout: 40_000 }).toBe(true);
+  const demoState = await page.evaluate(() => window.secondMindDesktop.getState());
+  const demo = application.windows().find(candidate => candidate.url().startsWith(demoState.backend.origin));
+  assert.equal(demoState.preferences.vaults.length, 1);
+  assert.equal(demoState.preferences.vaults[0].path, path.join(await fs.realpath(fixture), 'Second-Mind-Demo'));
+  await expect(demo.locator('[data-sample-search]')).toBeVisible();
+  await demo.screenshot({ path: path.join(build, 'desktop-review-guide.png'), animations: 'disabled' });
+  // A configured model puts live questions first. The recording stays collapsed.
+  const live = await demo.locator('[data-study-question]').isVisible();
+  assert.equal(await demo.locator('.study-replay').evaluate(box => box.open), !live);
+  if (live) {
+    await expect(demo.locator('#knowledge-send')).toHaveText('问 AI');
+    await demo.locator('.study-replay summary').click();
+  }
+  await expect(demo.locator('.study-replay strong')).toContainText('总结长文');
+  await demo.locator('.study-followup').click();
+  await expect(demo.locator('.study-replay strong')).not.toContainText('总结长文');
+  await demo.locator('.study-followup').click();
+  await demo.locator('[data-replay-source="投机解码.md"][data-row="5"]').first().click();
+  await expect(demo.locator('mark.knowledge-cited-passage')).toContainText('投机解码');
+  await demo.locator('#knowledge-source-close').click();
+  await demo.locator('[data-sample-search]').click();
+  await expect(demo.locator('.knowledge-search-result').filter({ hasText: '投机解码.md' }).first()).toBeVisible();
+  await demo.locator('#knowledge-find-dialog header button').click();
+  await page.evaluate(() => window.secondMindDesktop.showHome());
+  await page.evaluate(id => window.secondMindDesktop.removeVault(id), demoState.preferences.vaults[0].id);
+  await fs.access(path.join(fixture, 'Second-Mind-Demo', '投机解码.md'));
+  assert.deepEqual(errors, []);
 });

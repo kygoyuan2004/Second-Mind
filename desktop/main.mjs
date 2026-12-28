@@ -1,18 +1,20 @@
 import { app, BrowserWindow, WebContentsView, Menu, Tray, nativeImage, ipcMain, dialog, session, shell, safeStorage } from 'electron';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createDemoVault, demoFolder } from './demo-vault.mjs';
 import { BackendController } from './backend-controller.mjs';
 import { Preferences, authorizeVault } from './preferences.mjs';
 import { connectionPartition, makeConnection } from './connections.mjs';
-import { authenticatedHeaders, sameOrigin, allowedFrameUrl, canOpenExternal, isTrustedShellSender, validateRemoteUrl } from './security.mjs';
+import { deviceUrl, authenticatedHeaders, sameOrigin, allowedFrameUrl, canOpenExternal, isTrustedShellSender, validateRemoteUrl } from './security.mjs';
 import { protectPrivateDirectory, setNativeHelperPath } from '../platform/private-storage.mjs';
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
 const desktopRoot = path.join(appRoot, 'desktop');
 const shellPath = path.join(desktopRoot, 'ui', 'index.html');
 const shellUrl = pathToFileURL(shellPath).href;
-const toolbarHeight = 64;
+const toolbarHeight = 56;
 const stateRoot = !app.isPackaged && process.env.SECOND_MIND_DESKTOP_STATE_ROOT
   ? path.resolve(process.env.SECOND_MIND_DESKTOP_STATE_ROOT)
   : path.join(process.platform === 'win32' ? process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local') : app.getPath('appData'), 'SecondMind');
@@ -45,6 +47,7 @@ function state() {
     mode: activeMode,
     connectionId: activeConnectionId,
     home: !activeView,
+    hasPairedView: views.has('paired'),
     backend: backend?.status() || { state: 'stopped', busy: false },
     operation,
     error: errorMessage,
@@ -56,7 +59,7 @@ function publish() {
   if (quitting) return;
   if (window && !window.isDestroyed()) window.webContents.send('desktop:state', state());
   const connection = prefs?.connections.find((item) => item.id === activeConnectionId);
-  if (window && !window.isDestroyed()) window.setTitle(activeMode === 'remote' ? `Second Mind — 远程 · ${connection?.name || '服务器'}` : activeMode === 'local' ? 'Second Mind — 本机' : 'Second Mind');
+  if (window && !window.isDestroyed()) window.setTitle(activeMode === 'remote' ? `Second Mind — 远程 · ${connection?.name || '服务器'}` : activeMode === 'paired' ? 'Second Mind — 临时连接' : activeMode === 'local' ? 'Second Mind — 本机' : 'Second Mind');
   tray?.setToolTip(`Second Mind · 本机后台${backend?.status().state === 'ready' ? '运行中' : '未就绪'}`);
 }
 
@@ -128,14 +131,15 @@ function configureSession(browserSession, isLocal = false) {
       callback(permissionGrants.has(key));
     } catch { callback(false); }
   });
-  browserSession.on('will-download', async (_event, item, contents) => {
+  browserSession.on('will-download', (_event, item, contents) => {
     if (!isControlledContents(contents)) { item.cancel(); return; }
-    item.pause();
     try {
       const name = path.basename(item.getFilename()).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
-      const result = await dialog.showSaveDialog(window, { title: '保存文件', defaultPath: path.join(app.getPath('downloads'), name) });
-      if (result.canceled || !result.filePath) item.cancel();
-      else { item.setSavePath(result.filePath); item.resume(); }
+      // setSavePath is only valid inside will-download. An async choice can race
+      // Electron's own save dialog, even if the transfer has been paused.
+      const file = dialog.showSaveDialogSync(window, { title: '保存文件', defaultPath: path.join(app.getPath('downloads'), name) });
+      if (file) item.setSavePath(file);
+      else item.cancel();
     } catch { item.cancel(); }
   });
 }
@@ -149,7 +153,7 @@ function createView(key, browserSession, expectedUrl) {
     const expected = key === 'local' ? localAuth.origin : expectedUrl;
     if (!sameOrigin(url, expected)) {
       event.preventDefault();
-      if (canOpenExternal(url)) void shell.openExternal(url).catch(() => {});
+      if (key !== 'paired' && canOpenExternal(url)) void shell.openExternal(url).catch(() => {});
     }
   };
   contents.on('will-navigate', navigate);
@@ -159,7 +163,7 @@ function createView(key, browserSession, expectedUrl) {
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
   contents.setWindowOpenHandler(({ url }) => {
-    if (canOpenExternal(url)) void shell.openExternal(url).catch(() => {});
+    if (key !== 'paired' && canOpenExternal(url)) void shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
   contents.on('render-process-gone', (_event, details) => {
@@ -180,7 +184,7 @@ function createView(key, browserSession, expectedUrl) {
   return view;
 }
 
-async function useLocal() {
+async function useLocal({ sample = false, devices = false } = {}) {
   if (!prefs.vaults.length) throw new Error('请先选择本机知识库文件夹。');
   const ready = await backend.start(prefs.vaults);
   let view = views.get('local');
@@ -197,7 +201,50 @@ async function useLocal() {
   reveal(view, 'local');
   if (!sameOrigin(view.webContents.getURL(), ready.origin) || failedViews.has('local') || view.webContents.isCrashed()) {
     failedViews.delete('local');
-    await view.webContents.loadURL(`${ready.origin}/`);
+    await view.webContents.loadURL(ready.origin + '/' + (sample ? '?sample=review' : devices ? '#devices' : ''));
+  } else if (devices) {
+    const page = new URL(view.webContents.getURL());
+    // Same-document navigation preserves an unfinished question in the editor.
+    if (!['/', '/knowledge.html', '/index.html'].includes(page.pathname)) {
+      throw new Error('请先回到知识库工作台，再使用「连接设备」。');
+    }
+    page.hash = 'devices';
+    await view.webContents.loadURL(page.href);
+  }
+}
+
+async function joinDevice(input) {
+  const previous = views.get('paired');
+  if (!input && previous && !previous.webContents.isDestroyed()) {
+    reveal(previous, 'paired');
+    return;
+  }
+  const url = await deviceUrl(input);
+  if (previous) {
+    if (activeView === previous) showHome();
+    if (!previous.webContents.isDestroyed()) previous.webContents.close();
+    views.delete('paired');
+  }
+  // No persistent partition, desktop credentials, storage, or shell bridge.
+  const isolated = session.fromPartition('linked-' + randomUUID(), { cache: false });
+  const allowed = new Set([new URL(url).pathname, '/link/app.js', '/link/app.css', '/link/mark.svg',
+    '/link/nacl.js', '/link/info', '/link/channel']);
+  isolated.webRequest.onBeforeRequest((details, callback) => {
+    const ok = sameOrigin(details.url, url) && allowed.has(new URL(details.url).pathname);
+    callback({ cancel: !ok });
+  });
+  isolated.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  isolated.setPermissionCheckHandler(() => false);
+  isolated.on('will-download', event => event.preventDefault());
+  const view = createView('paired', isolated, url);
+  reveal(view, 'paired');
+  try { await view.webContents.loadURL(url); }
+  catch {
+    showHome();
+    views.delete('paired');
+    if (!view.webContents.isDestroyed()) view.webContents.close();
+    activeMode = null;
+    throw new Error('连接不到主机。请确认两台设备处在同一网络，并填写「连接设备」里显示的地址和端口。');
   }
 }
 
@@ -230,7 +277,21 @@ function registerIpc() {
   });
   handle('desktop:get-state', () => state());
   handle('desktop:show-home', showHome);
+  handle('desktop:host-devices', () => runOperation('正在打开连接面板', () => useLocal({ devices: true })));
+  handle('desktop:join-device', (address) => runOperation('正在连接设备', () => joinDevice(address)));
   handle('desktop:use-local', () => runOperation('正在启动本机工作区', useLocal));
+  handle('desktop:create-demo', () => runOperation('创建示例库', async () => {
+    requireIdle();
+    if (prefs.vaults.length) throw new Error('已设置本机知识库。请直接进入本机工作区。');
+    const result = await dialog.showOpenDialog(window, {
+      title: '选择一个普通文件夹，将在其中新建 ' + demoFolder,
+      buttonLabel: '在此创建示例库', properties: ['openDirectory', 'dontAddToRecent'],
+    });
+    if (result.canceled || !result.filePaths[0]) return;
+    const grant = await createDemoVault(result.filePaths[0], { stateRoot });
+    prefs = await preferences.save({ ...prefs, vaults: [grant] });
+    await useLocal({ sample: true });
+  }));
   handle('desktop:choose-vault', () => runOperation('选择知识库', async () => {
     requireIdle();
     const result = await dialog.showOpenDialog(window, { title: '选择本机知识库文件夹', properties: ['openDirectory', 'dontAddToRecent'] });
@@ -297,6 +358,7 @@ function registerIpc() {
   handle('desktop:reload-page', () => {
     errorMessage = '';
     if (activeView) activeView.webContents.reload();
+    else if (activeMode === 'paired' && views.has('paired')) reveal(views.get('paired'), 'paired');
     else if (activeMode === 'remote' && activeConnectionId) void runOperation('正在重连服务器', async () => {
       const view = views.get(activeConnectionId);
       if (view) view.webContents.close();
@@ -318,10 +380,7 @@ function createMenu() {
 }
 
 async function createTray() {
-  const iconPath = path.join(appRoot, 'build', 'icon.png');
-  let icon;
-  try { await fs.access(iconPath); icon = nativeImage.createFromPath(iconPath); } catch { /* Source checkout fallback. */ }
-  if (!icon || icon.isEmpty()) icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAHUlEQVQ4T2NkYPj/n4ECwESJ5lEDRg0YNWAwGQAAfM8CHlc+rqIAAAAASUVORK5CYII=');
+  const icon = nativeImage.createFromPath(path.join(desktopRoot, 'ui', 'icon.png'));
   tray = new Tray(icon.resize({ width: 20, height: 20 }));
   tray.setContextMenu(Menu.buildFromTemplate([{ label: '打开 Second Mind', click: () => { window.show(); window.focus(); } }, { label: '工作区与连接', click: () => { showHome(); window.show(); } }, { type: 'separator' }, { label: '退出并停止本机任务', click: () => app.quit() }]));
   tray.on('double-click', () => { window.show(); window.focus(); });
@@ -346,7 +405,7 @@ async function initialize() {
     }
     publish();
   });
-  window = new BrowserWindow({ width: 1320, height: 920, minWidth: 850, minHeight: 620, title: 'Second Mind', backgroundColor: '#f5f5f7', show: false, webPreferences: { preload: path.join(desktopRoot, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, devTools: !app.isPackaged, partition: 'second-mind-shell' } });
+  window = new BrowserWindow({ icon: path.join(desktopRoot, 'ui', 'icon.png'), width: 1320, height: 920, minWidth: 850, minHeight: 620, title: 'Second Mind', backgroundColor: '#f5f5f7', show: false, webPreferences: { preload: path.join(desktopRoot, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, devTools: !app.isPackaged, partition: 'second-mind-shell' } });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => { if (url !== shellUrl) event.preventDefault(); });
   window.webContents.on('will-attach-webview', (event) => event.preventDefault());

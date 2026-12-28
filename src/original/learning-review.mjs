@@ -1,7 +1,7 @@
 // Learning-event windows are separate from file modification-time searches.
 const ALL_SCOPE = /^(?:所有(?:的)?|全部(?:的)?|全都|all)(?:[。！？.!?\s]*)$/iu;
 const RECAP = /总结|回顾|汇总|盘点|学(?:习)?了什么|学过什么|学习(?:重点|情况|进展|成果)|\b(?:summari[sz]e|recap|review)\b/iu;
-const LEARNING = /学习|学过|学了|复习|读书|阅读记录|\b(?:my learning|my studies|what i learned)\b/iu;
+const LEARNING = /学习|学过|学了|(?:今天|今日|昨天|昨日|[这本上]周|[这本上]个?星期|[这本上]个?月|最近|近期)(?:我)?学(?:到)?的|复习|读书|阅读记录|\b(?:my learning|my studies|what i learned)\b/iu;
 const PUBLIC_RESEARCH = /(?:机器学习|深度学习|强化学习|研究|论文|行业|领域|学术).{0,12}(?:最新|进展|趋势|动态|发展)|(?:最新|前沿).{0,12}(?:研究|论文|进展|趋势)/u;
 const OWNED = /(?:我的|本人|自己|知识库|笔记|日记|我(?:最近|过去|这|本|上|在|学|复习|读))/u;
 const PERSONAL_ACTIVITY = /(?:做|干|忙|完成)(?:了|过)?(?:些?什么(?!\s*(?:笔记|文件))|哪些(?:事情?|工作|学习|研究|实验|项目|任务)|哪几件事)/u;

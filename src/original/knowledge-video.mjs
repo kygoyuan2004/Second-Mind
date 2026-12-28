@@ -553,7 +553,11 @@ export class KnowledgeVideoProcessor {
         : { language: '', segments: [], transcript: '', warning: transcriptResult.reason?.message || '音轨转写失败。' };
       if (transcript.warning) onProgress({ title: '音轨转写未完成', message: `${transcript.warning} 将继续依据画面整理。`, warning: true });
       const frames = framesResult.value;
-      const persistentIndexes = new Set([0, Math.floor((frames.length - 1) / 2), frames.length - 1]);
+      // Preserve all four frames of a short clip, including its third slide.
+      // Longer clips still have a bounded set of illustrations spanning the lesson.
+      const count = Math.min(4, frames.length);
+      const persistentIndexes = new Set(Array.from({ length: count }, (_, i) =>
+        Math.round(i * (frames.length - 1) / Math.max(1, count - 1))));
       const persistentFrames = frames.filter((_, index) => persistentIndexes.has(index)).map((frame) => ({
         name: frame.name, type: frame.type, kind: frame.kind, buffer: frame.buffer,
       }));

@@ -62,6 +62,22 @@ export async function validateRemoteUrl(input, trustedHttp = false, resolver = l
   return normalized;
 }
 
+// A bare IP refers to the temporary reader on the host's default port.
+export async function deviceUrl(input) {
+  const value = String(input || '').trim();
+  const bare = /^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?\/?$/.exec(value);
+  if (bare && isIP(bare[1]) !== 4) throw new Error('请核对主机 IP 地址。');
+  const target = bare ? 'http://' + bare[1] + ':' + (bare[2] || '8790') : value;
+  const url = new URL(normalizeRemoteUrl(target, true));
+  if ((url.protocol === 'http:' && (isIP(url.hostname) !== 4 || url.hostname.startsWith('169.254.'))) ||
+      !['/', '/link/'].includes(url.pathname) || url.port === '0') {
+    throw new Error('请填写主机「连接设备」显示的局域网 IP 或完整连接地址。');
+  }
+  if (url.protocol === 'http:' && url.pathname === '/' && !url.port) url.port = '8790';
+  url.pathname = '/link/';
+  return validateRemoteUrl(url.href, true);
+}
+
 export function authenticatedHeaders(details, { origin, token, webContentsId }) {
   const headers = { ...details.requestHeaders };
   const untrustedFrame = details.frame?.parent && !sameOrigin(details.frame.url, origin);

@@ -2,8 +2,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('secondMindDesktop', Object.freeze({
   getState: () => ipcRenderer.invoke('desktop:get-state'),
+  createDemo: () => ipcRenderer.invoke('desktop:create-demo'),
   chooseVault: () => ipcRenderer.invoke('desktop:choose-vault'),
   useLocal: () => ipcRenderer.invoke('desktop:use-local'),
+  hostDevices: () => ipcRenderer.invoke('desktop:host-devices'),
+  joinDevice: (address) => ipcRenderer.invoke('desktop:join-device', address),
   saveConnection: (connection) => ipcRenderer.invoke('desktop:save-connection', connection),
   connect: (id) => ipcRenderer.invoke('desktop:connect', id),
   removeConnection: (id) => ipcRenderer.invoke('desktop:remove-connection', id),

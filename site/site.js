@@ -33,17 +33,13 @@ function onScreen(element, change) {
 function setupTabs(group) {
   const tabs = Array.from(group.querySelectorAll('[role="tab"]'));
   const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
-  let current = 0;
   function select(index, focus = false) {
-    current = index;
     tabs.forEach((tab, i) => {
       tab.setAttribute('aria-selected', String(i === index));
       tab.tabIndex = i === index ? 0 : -1;
       panels[i].hidden = i !== index;
     });
-    group.style.setProperty('--slide', index);
     if (focus) tabs[index].focus();
-    group.dispatchEvent(new Event('tabchange'));
   }
   tabs.forEach((tab, i) => {
     tab.addEventListener('click', () => select(i));
@@ -54,50 +50,14 @@ function setupTabs(group) {
       select((next + tabs.length) % tabs.length, true);
     });
   });
-  select(0);
-  return {
-    advance: () => select((current + 1) % tabs.length),
-    first: () => select(0),
-  };
+  select(Math.max(0, tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true')));
+  return { first: () => select(0) };
 }
 
 const tabGroups = new Map();
 for (const group of document.querySelectorAll('[data-tabs]')) {
   tabGroups.set(group, setupTabs(group));
 }
-
-function setupCarousel(stage) {
-  const control = stage.querySelector('.stage-pause');
-  const interval = 8000;
-  let paused = motion.matches;
-  let visible = false;
-  let timer;
-  stage.style.setProperty('--interval', interval + 'ms');
-  function update() {
-    clearTimeout(timer);
-    stage.classList.remove('running');
-    control.textContent = paused ? label('继续轮播', 'Resume slides') : label('暂停轮播', 'Pause slides');
-    control.setAttribute('aria-pressed', String(paused));
-    if (paused || !visible || document.hidden || stage.matches(':hover, :focus-within')) return;
-    void stage.offsetWidth;
-    stage.classList.add('running');
-    timer = setTimeout(() => tabGroups.get(stage).advance(), interval);
-  }
-  control.addEventListener('click', () => { paused = !paused; update(); });
-  stage.addEventListener('tabchange', () => {
-    stage.querySelector('.stage-path').textContent = stage.querySelector('.stage-slide:not([hidden]) code').textContent;
-    update();
-  });
-  stage.addEventListener('pointerenter', update);
-  stage.addEventListener('pointerleave', update);
-  stage.addEventListener('focusin', update);
-  stage.addEventListener('focusout', () => queueMicrotask(update));
-  document.addEventListener('visibilitychange', update);
-  motion.addEventListener('change', () => { paused = motion.matches; update(); });
-  onScreen(stage, seen => { visible = seen; update(); });
-}
-
-document.querySelectorAll('[data-carousel]').forEach(setupCarousel);
 
 function setupSampleReplay(workspace) {
   const send = workspace.querySelector('[data-send]');
@@ -489,35 +449,77 @@ function setupViewer(viewer) {
 }
 document.querySelectorAll('#viewer').forEach(setupViewer);
 
-function setupVideo(video) {
-  let visible = false;
-  const chapter = video.closest('[role="tabpanel"]');
-  const badge = document.getElementById(chapter.getAttribute('aria-labelledby')).querySelector('small');
-  function showDuration() {
-    const seconds = Math.round(video.duration);
-    badge.textContent = Number.isFinite(seconds) && seconds > 0
-      ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
-      : label('实机录屏', 'Recording');
+const recording = document.querySelector('.recording video');
+const jumps = Array.from(document.querySelectorAll('[data-seek]'));
+if (recording) {
+  const play = document.querySelector('.play-movie');
+  recording.controls = false;
+  const soundChoice = document.querySelector('.sound-choice');
+  function playFrom(seconds) {
+    play.hidden = true;
+    if (soundChoice) soundChoice.hidden = true;
+    recording.controls = true;
+    playRecordingAt(recording, seconds);
   }
-  showDuration();
-  video.addEventListener('durationchange', showDuration);
-  let userPaused = false;
-  let active = false;
-  function sync() {
-    const next = visible && !video.closest('[role="tabpanel"]').hidden && !document.hidden;
-    if (next === active) return;
-    active = next;
-    if (!active) video.pause();
-    else if (!motion.matches && !userPaused) video.play().catch(() => {});
-  }
-  video.addEventListener('pause', () => { if (active && !video.ended) userPaused = true; });
-  video.addEventListener('play', () => { userPaused = false; });
-  document.addEventListener('visibilitychange', sync);
-  motion.addEventListener('change', () => { if (motion.matches) video.pause(); });
-  video.closest('[data-tabs]').addEventListener('tabchange', sync);
-  onScreen(video, seen => { visible = seen; sync(); });
+  play.addEventListener('click', () => {
+    recording.muted = false;
+    playFrom(0);
+  });
+  soundChoice?.addEventListener('click', () => {
+    recording.muted = true;
+    playFrom(0);
+  });
+  jumps.forEach(button => button.addEventListener('click', () => playFrom(Number(button.dataset.seek))));
+  recording.addEventListener('timeupdate', () => {
+    const active = jumps.filter(button => recording.currentTime >= Number(button.dataset.seek)).at(-1);
+    for (const button of jumps) {
+      if (active === button && !recording.ended) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+    }
+  });
 }
-document.querySelectorAll('video').forEach(setupVideo);
+
+const device = document.getElementById('target-device');
+const preference = document.getElementById('target-edition');
+if (device && preference) {
+  const button = document.getElementById('suggested-file');
+  const help = document.getElementById('choice-help');
+  const defaultLabel = button.textContent;
+  const defaultHelp = help.textContent;
+  function suggestBuild() {
+    const target = device.value;
+    const edition = preference.value;
+    const name = edition === 'pi' ? 'Pi Agent' : 'Claude SDK';
+    button.href = '#downloads';
+    button.textContent = defaultLabel;
+    help.textContent = defaultHelp;
+    if (!target) return;
+    const mac = target.startsWith('macos-');
+    if (target === 'docker' || (mac && edition === 'claude')) {
+      button.href = '#docker-' + edition;
+      button.textContent = name + ' · Docker ↓';
+      help.textContent = mac
+        ? label('macOS 上的 Claude SDK 需用 Docker。桌面端请选择 Pi Agent。', 'Use Docker for Claude SDK on macOS. Pick Pi Agent for a native app.')
+        : label('查看镜像、端口和安装命令。', 'See image, port and install commands.');
+      return;
+    }
+    // Only the verified stable rows have these keys. Never infer a binary URL.
+    const file = Array.from(document.querySelectorAll('.platform-row [data-build]'))
+      .find(link => link.dataset.build === edition + '-' + target);
+    if (!file) {
+      help.textContent = label('此安装包还在验收，请查看可用版本。', 'That build is pending verification. See the available releases.');
+      return;
+    }
+    button.href = file.href;
+    button.textContent = label('下载 ', 'Download ') + name + ' ' + file.dataset.version + ' · ' + file.dataset.size;
+    help.textContent = mac
+      ? label('未公证的 DMG。请先核对芯片型号，安装前查看首次打开说明。', 'Unnotarized DMG. Check the chip and read the first-launch instructions.')
+      : label('安装前可在下方核对 SHA-256。', 'You can check the SHA-256 value below before installing.');
+  }
+  device.addEventListener('change', suggestBuild);
+  preference.addEventListener('change', suggestBuild);
+  suggestBuild();
+}
 
 function copySelection(value, button) {
   const field = document.createElement('textarea');
@@ -563,7 +565,203 @@ if ('IntersectionObserver' in window && !motion.matches) {
       reveal.unobserve(entry.target);
     }
   }, { threshold: 0.05, rootMargin: '0px 0px -30px 0px' });
-  document.querySelectorAll('.section > h2, .trust dl > div, .closing-card').forEach(element => {
+  document.querySelectorAll('.section > h2, .closing-card').forEach(element => {
     if (element.getBoundingClientRect().top > window.innerHeight) reveal.observe(element);
   });
 }
+
+// Start only on a user gesture. A hidden tab should never keep narrating.
+function playRecordingAt(video, seconds) {
+  const seek = () => { video.currentTime = seconds; };
+  if (video.readyState) seek();
+  else video.addEventListener('loadedmetadata', seek, { once: true });
+  video.focus({ preventScroll: true });
+  if (!video.closest('dialog')) {
+    video.scrollIntoView({ block: 'center', behavior: motion.matches ? 'instant' : 'smooth' });
+  }
+  video.play().catch(() => { /* Keep the native controls and the file link available. */ });
+}
+document.addEventListener('play', event => {
+  if (event.target.tagName !== 'VIDEO') return;
+  document.querySelectorAll('video').forEach(video => {
+    if (video !== event.target) video.pause();
+  });
+}, true);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) document.querySelectorAll('video').forEach(video => video.pause());
+});
+document.querySelectorAll('.link-demo').forEach(section => {
+  const video = section.querySelector('video');
+  const markers = Array.from(section.querySelectorAll('[data-device-time]'));
+  markers.forEach(button => button.addEventListener('click', () => {
+    playRecordingAt(video, Number(button.dataset.deviceTime));
+  }));
+  video.addEventListener('timeupdate', () => {
+    const current = markers.filter(button => Number(button.dataset.deviceTime) <= video.currentTime).at(-1);
+    markers.forEach(button => {
+      if (current === button && !video.ended) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+    });
+  });
+});
+
+// The cards are plain, direct MP4 links until enhanced. Create the player
+// only for the chosen clip, and release playback and subtitles on close.
+const filmDialog = document.getElementById('short-film');
+if (filmDialog && typeof filmDialog.showModal === 'function') {
+  const slot = filmDialog.querySelector('.film-slot');
+  const title = document.getElementById('short-film-title');
+  const close = filmDialog.querySelector('button');
+  const file = filmDialog.querySelector('a[download]');
+  close.addEventListener('click', () => filmDialog.close());
+  filmDialog.addEventListener('close', () => {
+    const video = slot.querySelector('video');
+    if (video) video.pause();
+    slot.replaceChildren();
+  });
+  document.querySelectorAll('a[data-film]').forEach(link => {
+    link.setAttribute('aria-haspopup', 'dialog');
+    link.addEventListener('click', event => {
+      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      title.textContent = link.dataset.film;
+      file.href = link.href;
+      const video = document.createElement('video');
+      video.playsInline = true;
+      video.controls = true;
+      video.poster = link.href.replace(/\.mp4$/, '.jpg');
+      video.setAttribute('aria-labelledby', title.id);
+      const track = document.createElement('track');
+      track.kind = 'captions';
+      track.srclang = english ? 'en' : 'zh';
+      track.label = label('中文', 'English');
+      track.default = english;
+      track.src = link.href.replace(/\.mp4$/, '-' + track.srclang + '.vtt');
+      video.append(track);
+      video.src = link.href;
+      slot.replaceChildren(video);
+      filmDialog.showModal();
+      video.play().catch(() => { /* The poster and playback buttons are still visible. */ });
+    });
+  });
+}
+
+// Revisit the two recorded answers. No API client, network request or account.
+const proof = document.getElementById('proof-dialog');
+if (proof && typeof proof.showModal === 'function') {
+  const turns = Array.from(proof.querySelectorAll('.proof-turn'));
+  const scroll = proof.querySelector('.proof-scroll');
+  const input = proof.querySelector('#misses');
+  const result = proof.querySelector('#miss-result');
+  function recalculate() {
+    const misses = Number(input.value);
+    const percentage = (misses / 10).toFixed(1) + '%';
+    result.value = misses.toLocaleString('en-US') + ' / 1,000 = ' + percentage;
+    input.setAttribute('aria-valuetext', label(misses + ' 次，' + percentage, misses + ' misses, ' + percentage));
+  }
+  input.addEventListener('input', recalculate);
+  recalculate();
+  function showTurn(index) {
+    turns.forEach((turn, i) => { turn.hidden = i !== index; });
+    scroll.scrollTop = 0;
+  }
+  turns.forEach((turn, i) => {
+    const references = turn.querySelectorAll('[data-inspect]');
+    const choose = selected => {
+      references.forEach(button => {
+        const chosen = button === selected;
+        button.setAttribute('aria-pressed', String(chosen));
+        document.getElementById(button.getAttribute('aria-controls')).hidden = !chosen;
+      });
+    };
+    references.forEach(button => button.addEventListener('click', () => choose(button)));
+    turn.querySelector('.proof-next').addEventListener('click', () => {
+      showTurn(1 - i);
+      const question = turns[1 - i].querySelector('.proof-prompt');
+      question.tabIndex = -1;
+      question.focus({ preventScroll: true });
+    });
+  });
+  const save = proof.querySelector('.proof-save a');
+  const saveStatus = proof.querySelector('.proof-save small');
+  const note = saveStatus.textContent;
+  saveStatus.setAttribute('role', 'status');
+  save.addEventListener('click', () => {
+    saveStatus.textContent = label('已请求下载两轮问答，请查看浏览器的下载记录。', 'Download requested. Look for both answers in your browser downloads.');
+  });
+  document.querySelector('.open-proof').addEventListener('click', () => {
+    saveStatus.textContent = note;
+    document.querySelectorAll('video').forEach(video => video.pause());
+    proof.showModal();
+    showTurn(0);
+  });
+  proof.querySelector('.proof-close').addEventListener('click', () => proof.close());
+} else {
+  document.querySelector('.open-proof')?.setAttribute('hidden', '');
+}
+
+// Chapter links are direct MP4 links when a dialog is unavailable.
+const tourPlayer = document.getElementById('tour-player');
+if (tourPlayer && typeof tourPlayer.showModal === 'function') {
+  const video = tourPlayer.querySelector('video');
+  const steps = Array.from(tourPlayer.querySelectorAll('[data-moment]'));
+  const nowPlaying = tourPlayer.querySelector('#tour-current');
+  let pending = null;
+  let previous;
+  function highlight(t) {
+    const step = steps.filter(button => Number(button.dataset.moment) <= t + .02).at(-1);
+    if (!step || step === previous) return;
+    previous?.removeAttribute('aria-current');
+    previous = step;
+    step.setAttribute('aria-current', 'true');
+    nowPlaying.textContent = step.querySelector('span').textContent;
+    const list = step.parentElement;
+    const top = step.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (top < 0 || top + step.offsetHeight > list.clientHeight) {
+      list.scrollTop += top - (list.clientHeight - step.offsetHeight) / 2;
+    }
+  }
+  function seek() {
+    if (pending === null || !video.readyState || !tourPlayer.open) return;
+    video.currentTime = pending;
+    pending = null;
+  }
+  function start(seconds) {
+    if (!tourPlayer.open) tourPlayer.showModal();
+    pending = seconds;
+    highlight(seconds);
+    seek();
+    video.play().catch(() => { /* Native controls and the download link remain available. */ });
+  }
+  document.querySelectorAll('[data-tour]').forEach(link => {
+    link.addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      start(Number(link.dataset.tour));
+    });
+  });
+  steps.forEach(step => step.addEventListener('click', () => start(Number(step.dataset.moment))));
+  video.addEventListener('loadedmetadata', seek);
+  video.addEventListener('timeupdate', () => { if (pending === null && tourPlayer.open) highlight(video.currentTime); });
+  tourPlayer.querySelector('.tour-close').addEventListener('click', () => tourPlayer.close());
+  tourPlayer.addEventListener('click', event => {
+    const r = tourPlayer.getBoundingClientRect();
+    if (event.target === tourPlayer &&
+        (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)) {
+      tourPlayer.close();
+    }
+  });
+  tourPlayer.addEventListener('close', () => {
+    if (tourPlayer.open) return;
+    video.pause();
+    pending = null;
+  });
+}
+document.querySelector('[data-quick-tab]')?.addEventListener('click', event => {
+  const tab = document.getElementById('film-tab-quick-look');
+  const video = document.querySelector('#film-quick-look video');
+  if (!tab || !video || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  tab.click();
+  playRecordingAt(video, 0);
+});

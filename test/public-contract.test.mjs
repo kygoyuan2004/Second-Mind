@@ -13,6 +13,7 @@ test('the public knowledge page keeps the original Second Mind UI contract', asy
     'knowledge-gate', 'knowledge-login-form', 'knowledge-app', 'knowledge-modes',
     'knowledge-model', 'knowledge-effort', 'knowledge-task-mode', 'knowledge-transcript',
     'knowledge-form', 'knowledge-prompt', 'knowledge-send', 'knowledge-source-dialog',
+    'knowledge-clip', 'knowledge-review', 'knowledge-review-open',
   ]) {
     assert.match(html, new RegExp(`id=["']${id}["']`), id);
   }
@@ -20,7 +21,11 @@ test('the public knowledge page keeps the original Second Mind UI contract', asy
   assert.match(html, /\/overrides\.css\?v=9/);
   assert.match(html, /\/knowledge\.css\?v=21/);
   assert.match(html, /\/agent-render\.js\?v=2/);
-  assert.match(html, /\/knowledge\.js\?v=20261120-search/);
+  assert.match(html, /\/knowledge-review\.css\?v=4/);
+  assert.match(html, /\/knowledge\.js\?v=20261228-notes/);
+  assert.match(html, /href="\/workspace\.css\?v=2"/);
+  assert.match(html, /id="sm-citations"/);
+  assert.match(html, /aria-keyshortcuts="Control\+Enter Meta\+Enter"/);
   assert.doesNotMatch(html, /\/drive\.html|Yuan Drive/);
   assert.match(html, /href="\/admin-config\.html">配置管理/);
 });
@@ -60,4 +65,15 @@ test('administrator configuration remains permission-gated and secret-safe', asy
   assert.match(source, /elements\.adminPassword\.value = ''/);
   assert.doesNotMatch(source, /localStorage|sessionStorage|document\.cookie/);
   assert.doesNotMatch(source, /innerHTML|insertAdjacentHTML|document\.write/);
+});
+
+test('sample questions can be asked without requesting quotations in the prompt', async () => {
+  const client = await readFile(new URL('../public/knowledge.js', import.meta.url), 'utf8');
+  const suggestions = Array.from(client.matchAll(/data-prompt="([^"]+)"/gu), match => match[1]);
+  const { studyLesson } = await import('../public/knowledge-lesson.js');
+  assert.ok(suggestions.length >= 4);
+  for (const text of [...suggestions, studyLesson.question, studyLesson.turns[0].question, studyLesson.turns[0].questionEn]) {
+    assert.doesNotMatch(text, /(?:附带?|列出)原文|分别引用|Cite each/iu);
+  }
+  assert.match(suggestions.join('\n'), /哪些材料还没读完/u);
 });

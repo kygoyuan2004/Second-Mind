@@ -78,11 +78,15 @@ jobs:
       - name: Scan canonical screenshots with OCR
         run: npm run security:ocr
 
+      - name: Verify published releases and SHA-256 records
+        env:
+          RELEASE_READ_TOKEN: ${{ github.token }}
+        run: node scripts/sync-download-releases.mjs --check
+
       - name: Build and validate static site
         env:
           SITE_REQUIRE_RELEASES: '1'
         run: |
-          node scripts/sync-download-releases.mjs --check
           npm run site:check
           node scripts/test-download-browser.mjs
 
@@ -129,13 +133,20 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - run: npx playwright install chromium
-      - name: Check both real home pages, installers and checksums
+
+      - name: Verify published releases and SHA-256 records
+        env:
+          RELEASE_READ_TOKEN: ${{ github.token }}
+        run: node scripts/sync-download-releases.mjs --check
+
+      - name: Test the deployed download center in both languages
         env:
           SITE_REQUIRE_RELEASES: '1'
+        run: node scripts/test-download-browser.mjs --live
+
+      - name: Summarize verified installers
         run: |
           set -euo pipefail
-          node scripts/sync-download-releases.mjs --check
-          node scripts/test-download-browser.mjs --live
           node --input-type=module - <<'JS' >> "$GITHUB_STEP_SUMMARY"
           import fs from 'node:fs';
           const data = JSON.parse(fs.readFileSync('site/releases.json'));

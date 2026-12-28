@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { createGuest, guestModels } from '../src/device-guest.mjs';
+import { runtimeConfigInternals } from '../src/runtime-config-registry.mjs';
 import { messageResponse, sdkApplication, waitFor } from './sdk-test-helpers.mjs';
 
 async function prepareProject({ dataDir }) {
   const runtime = path.join(dataDir, 'runtime');
-  await mkdir(runtime, { recursive: true });
   const models = ['qwen3.8-max-0902', 'qwen4-max'].map((actualModel, i) => ({
     id: 'choice-' + i, actualModel, displayName: 'Choice ' + i, shortLabel: 'Choice ' + i,
     connectionId: 'fixture', requestProfile: 'anthropic-standard', enabled: true, description: '',
     efforts: ['low', 'medium', ...(i ? ['high'] : []), 'xhigh'], defaultEffort: 'xhigh',
   }));
-  await writeFile(path.join(runtime, 'runtime-config.json'), JSON.stringify({
+  // Match managed storage on Windows (private ACLs) as well as POSIX file modes.
+  await runtimeConfigInternals.atomicPrivateJson(path.join(runtime, 'runtime-config.json'), {
     version: 2, revision: 'test-device-configuration', updatedAt: '2026-01-01T00:00:00.000Z',
     connections: [{ id: 'fixture', label: 'Fixture', protocol: 'anthropic-messages', providerId: 'bailian',
       apiBase: 'https://dashscope.aliyuncs.com/apps/anthropic', authMode: 'x-api-key', apiKey: 'synthetic-sdk-provider-key' }],
@@ -22,7 +22,7 @@ async function prepareProject({ dataDir }) {
     webSearch: { enabled: false, provider: 'bailian-mcp', providers: {
       'bailian-mcp': { apiKey: null, extractFallbackEnabled: false }, 'tavily-rest': { apiKey: null, extractFallbackEnabled: false },
     } },
-  }), { flag: 'wx', mode: 0o600 });
+  }, { encrypted: true });
 }
 
 test('paired Q&A carries history across allowed model and effort switches on the installed agent', { timeout: 60_000 }, async t => {

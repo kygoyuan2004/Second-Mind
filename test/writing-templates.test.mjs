@@ -191,16 +191,20 @@ test('writer reviews the latest original and keeps unsaved edits after an extern
   const { sourceBrowser } = await import('./source-browser-helper.mjs');
   const browser = await sourceBrowser(t, base);
   if (!browser) return;
-  const { evaluate } = browser;
+  const { evaluate, clock } = browser;
+  // The workspace can stay on Q&A overnight before the diary is opened for the first time.
+  await clock.setFixedTime(new Date('2026-04-04T23:59:58+08:00'));
   const visible = (expression) => waitFor(() => evaluate(expression), 8500);
   await visible(`document.querySelector('#knowledge-login-form')?.hidden === false`);
   await evaluate(`document.querySelector('#knowledge-username').value='admin';
     document.querySelector('#knowledge-password').value='synthetic admin password';
     document.querySelector('#knowledge-login-form').requestSubmit()`);
   await visible(`document.querySelector('#knowledge-app')?.hidden === false`);
-  await evaluate(`document.querySelector('[data-kind="diary"]').click();
-    const dateField = document.querySelector('#knowledge-date');
-    dateField.value='${date}'; dateField.dispatchEvent(new Event('change'))`);
+  const selectedDay = () => evaluate(`document.querySelector('#knowledge-date').value`);
+  assert.equal(await selectedDay(), '2026-04-04');
+  await clock.setFixedTime(new Date('2026-04-05T00:00:02+08:00'));
+  await evaluate(`document.querySelector('[data-kind="diary"]').click()`);
+  assert.equal(await selectedDay(), date);
   await visible(`document.querySelector('#writing-hint')?.textContent === '末尾追加'`);
   await evaluate(`document.querySelector('#writing-choose').click()`);
   await visible(`document.querySelector('#writing-picker').open && document.querySelector('[data-template="journal"]')`);
@@ -240,8 +244,14 @@ test('writer reviews the latest original and keeps unsaved edits after an extern
   await visible(`document.querySelector('#writing-current').textContent === '自由整理'`);
   await evaluate(`document.querySelector('[data-kind="diary"]').click()`);
   await visible(`document.querySelector('#writing-current').textContent === '自由书写'`);
-  await evaluate(`document.querySelector('[data-kind="qa"]').click()`);
+  await evaluate(`const dateField = document.querySelector('#knowledge-date');
+    dateField.value='2026-03-29'; dateField.dispatchEvent(new Event('change'));
+    document.querySelector('[data-kind="qa"]').click()`);
   assert.equal(await evaluate(`document.querySelector('#knowledge-writing-bar').hidden`), true);
+  // An explicit backdated selection survives the next day change.
+  await clock.setFixedTime(new Date('2026-04-06T00:00:02+08:00'));
+  await evaluate(`document.querySelector('[data-kind="diary"]').click()`);
+  assert.equal(await selectedDay(), '2026-03-29');
 });
 
 test('a blank template can be opened before typing and preserves handwritten Markdown', async (t) => {

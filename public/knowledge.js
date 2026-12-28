@@ -1,4 +1,4 @@
-import { mountWriting, presentWritingDraft } from './knowledge-writing.js?v=1';
+import { mountWriting, presentWritingDraft } from './knowledge-writing.js?v=2';
 import { mountDevicePanel } from './device-panel.js?v=3';
 import { mountWorkspace } from './workspace.js?v=1';
 import { studyLesson } from './knowledge-lesson.js?v=2';
@@ -2250,7 +2250,7 @@ async function initialize() {
     updateEffortOptions();
     elements.videoOutput.value = 'detailed';
     syncCompactSettingLabels();
-    elements.date.value = todayInShanghai();
+    writing.resetDay();
     elements.gate.hidden = true;
     elements.app.hidden = false;
     if (session.user?.role === 'admin') mountDevicePanel({

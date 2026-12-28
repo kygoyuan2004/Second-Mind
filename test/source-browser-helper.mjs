@@ -14,6 +14,7 @@ export async function sourceBrowser(t, url) {
   await page.goto(url);
   const session = await page.context().newCDPSession(page);
   return {
+    clock: page.clock,
     call: (method, parameters) => session.send(method, parameters),
     async evaluate(expression) {
       const deadline = Date.now() + 6000;

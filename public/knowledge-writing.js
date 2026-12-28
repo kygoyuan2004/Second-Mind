@@ -96,6 +96,12 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
     date.title = dateText.textContent;
   }
   date.addEventListener('input', paintDay);
+  // Track the automatic date from login, even when the first diary is opened the next day.
+  function resetDay() {
+    todayValue = today();
+    date.value = todayValue;
+    pinnedDate = false;
+  }
   function syncDay() {
     const current = today();
     if (!pinnedDate && todayValue && date.value === todayValue && todayValue !== current) date.value = current;
@@ -194,7 +200,7 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
     if (!document.hidden && !busy && mode && !dialog.open) refresh();
   });
   return {
-    activate, refresh,
+    activate, refresh, resetDay,
     setBusy(value) {
       busy = value;
       trigger.disabled = value;

@@ -38,6 +38,26 @@ AI 会出错。引文只说明文字能在笔记中找到。检查上下文、�
 
 回顾只留在当前页面，刷新、离开或切换库之前先下载自用版。每次最多 30 条摘录，长行按界面所示截取。工作台可以复核不超过 2 MiB 的纯文本来源。带入时一次选一份不超过 2 MiB 的 UTF-8 Markdown，最多预览 30 项。相对路径中的特殊字符可能让回链以纯文本显示。
 
+## 用自己的模板继续记录
+
+读完一篇笔记，可以在「随心记」选择「读书摘记」。想把今天的进度留到晚上再补，就选「日记」。两边各有 6 个内置模板，切换知识库时会分别记住选择。
+
+也可以[在浏览器里编辑提纲](https://kygoyuan2004.github.io/Second-Mind/templates/)。比如把「研究进度」改成两栏，下载为 `阅读进度.md`。在模板菜单点「从本地选择 .md」，或者把文件保存在知识库的 `模板/日记/` 里，点「刷新模板」。笔记模板放在 `模板/笔记/`。
+
+```markdown
+# {{date}} 日记
+
+## 今天弄懂了什么
+
+{{content}}
+
+## 还想验证什么
+```
+
+- 点「自己写」会将输入放在 `{{content}}` 处。没有这个标记时，内容会放在第一个小标题下。日记里的 `{{date}}` 使用所选日期，笔记模板可用 `{{title}}` 表示标题。
+- 上午记下「长文档的首字延迟可能来自预填充」。晚上再写「下次分别测排队和预填充时间」。如果今天已有日记，展开「查看原日记」，编辑新增段落，再点「确认追加」。不需要复制上午的内容。
+- 预览期间原日记被其他设备修改时，点「保留本次编辑，载入最新日记」。确认新旧两段都正确，再保存。若在同一目录中找到两篇同日期文件，请先整理成一篇。
+
 ## 模型和文件
 
 导出本身不触发生成，也不会改写原笔记。下载目录和剪贴板由你管理。在远程工作区查看、复核原文会访问所选的 Second Mind 服务。启用外部模型、联网搜索或远程向量服务之前，请先阅读[数据流说明](data-flow.md)。只使用你信任的服务。
@@ -51,6 +71,10 @@ Ask why an AI takes so long to start summarizing a long document. Does speculati
 Run `npm ci` and `npm run demo:review` from this development checkout. Use the printed loopback address and temporary credentials. The default session replays two recorded answers on three adapted Chinese study notes. Click the sources, move on to the follow-up, and preview the Markdown download. Press Ctrl+C to remove the temporary copy. For new questions, connect a model in the app.
 
 **保存问答** saves the selected answer and its cited sources. Opt in to include earlier cited questions in this conversation. The file contains actual questions, answer text, relative paths, excerpts and line numbers at answer time. Check it before sharing. **回顾** lets you write your own study note, recheck its quotes and export a separate brief without automatic source details. Download your personal copy before closing or switching Vaults. The released apps support Q&A. These examples and export tools are in development.
+
+### Continue a diary entry
+
+[Customize a Markdown outline](https://kygoyuan2004.github.io/Second-Mind/templates/) and load the downloaded file in the template picker. When writing by hand, `{{content}}` marks where your text goes. Use `{{date}}` for the chosen date or `{{title}}` for a note title. On an existing day, expand the read-only original, edit only the addition and confirm. If another device has edited the diary, reload the current version, check your draft and confirm again.
 
 ## 这轮演示用的材料
 

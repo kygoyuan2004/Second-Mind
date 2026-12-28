@@ -244,6 +244,7 @@ export function createConfig(overrides = {}) {
     },
     templates: {
       diary: text('DIARY_TEMPLATE', '').replaceAll('\\', '/').replace(/^\/+|\/+$/g, ''),
+      scratch: text('SCRATCH_TEMPLATE', '').replaceAll('\\', '/').replace(/^\/+|\/+$/g, ''),
       plan: text('PLAN_TEMPLATE', '').replaceAll('\\', '/').replace(/^\/+|\/+$/g, ''),
     },
     excludedPaths: list('VAULT_EXCLUDED_PATHS', [

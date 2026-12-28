@@ -1232,6 +1232,17 @@ export async function createApp(configInput, dependencies = {}) {
           knowledgeBases: publicKnowledgeBases().knowledgeBases,
         });
       }
+      if (pathname === '/api/knowledge/writing-templates' && req.method === 'GET') {
+        const context = resolveKnowledgeContext(requestKnowledgeBaseId(url));
+        const options = await context.store.writingOptions(url.searchParams.get('kind'), url.searchParams.get('date'));
+        return json(res, 200, withContextIdentity(options, context));
+      }
+      if (pathname === '/api/knowledge/writing-drafts' && req.method === 'POST') {
+        const body = await readJson(req, config.limits.jsonBodyBytes);
+        const context = resolveKnowledgeContext(requestKnowledgeBaseId(url, body));
+        const draft = await context.manager.createWritingDraft(userId, body);
+        return json(res, 201, withContextIdentity(draft, context));
+      }
       if (pathname === '/api/knowledge/search' && req.method === 'GET') {
         const context = resolveKnowledgeContext(requestKnowledgeBaseId(url));
         const mode = url.searchParams.get('mode') || 'keyword';
@@ -1382,7 +1393,7 @@ export async function createApp(configInput, dependencies = {}) {
         });
         return res.end(req.method === 'HEAD' ? undefined : bytes);
       }
-      const draftMatch = /^\/api\/knowledge\/drafts\/([^/]+)(?:\/(save|schedule-preview))?$/.exec(pathname);
+      const draftMatch = /^\/api\/knowledge\/drafts\/([^/]+)(?:\/(save|schedule-preview|refresh-diary))?$/.exec(pathname);
       if (draftMatch) {
         const [, draftId, action] = draftMatch;
         let body = null;
@@ -1393,6 +1404,9 @@ export async function createApp(configInput, dependencies = {}) {
         }
         if (!action && req.method === 'DELETE') {
           return json(res, 200, withContextIdentity(await context.store.deleteDraft(userId, draftId), context));
+        }
+        if (action === 'refresh-diary' && req.method === 'POST') {
+          return json(res, 200, withContextIdentity(await context.store.refreshDiaryDraft(userId, draftId), context));
         }
         if (action === 'schedule-preview' && req.method === 'POST') {
           return json(res, 200, await scheduleFor(context).preview(userId, draftId, body));

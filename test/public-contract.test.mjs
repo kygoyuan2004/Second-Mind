@@ -14,6 +14,7 @@ test('the public knowledge page keeps the original Second Mind UI contract', asy
     'knowledge-model', 'knowledge-effort', 'knowledge-task-mode', 'knowledge-transcript',
     'knowledge-form', 'knowledge-prompt', 'knowledge-send', 'knowledge-source-dialog',
     'knowledge-clip', 'knowledge-review', 'knowledge-review-open',
+    'writing-choose', 'writing-picker', 'writing-direct', 'writing-original',
   ]) {
     assert.match(html, new RegExp(`id=["']${id}["']`), id);
   }
@@ -22,8 +23,8 @@ test('the public knowledge page keeps the original Second Mind UI contract', asy
   assert.match(html, /\/knowledge\.css\?v=21/);
   assert.match(html, /\/agent-render\.js\?v=2/);
   assert.match(html, /\/knowledge-review\.css\?v=4/);
-  assert.match(html, /\/knowledge\.js\?v=20261228-notes/);
-  assert.match(html, /href="\/workspace\.css\?v=2"/);
+  assert.match(html, /\/knowledge\.js\?v=20261228-writing/);
+  assert.match(html, /href="\/workspace\.css\?v=3"/);
   assert.match(html, /id="sm-citations"/);
   assert.match(html, /aria-keyshortcuts="Control\+Enter Meta\+Enter"/);
   assert.doesNotMatch(html, /\/drive\.html|Yuan Drive/);

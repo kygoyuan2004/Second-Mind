@@ -29,6 +29,7 @@ src/scripts/**
 !src/original/knowledge-index.mjs
 !src/original/knowledge-search-mcp.mjs
 !src/original/knowledge-store.mjs
+!src/original/writing-templates.mjs
 !src/original/knowledge-transcriber.mjs
 !src/original/knowledge-video.mjs
 !src/original/learning-review.mjs
@@ -79,6 +80,7 @@ public/**
 !public/knowledge.css
 !public/knowledge.html
 !public/knowledge.js
+!public/knowledge-writing.js
 !public/overrides.css
 !public/site-config.js
 !public/styles.css

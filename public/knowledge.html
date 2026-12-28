@@ -14,7 +14,7 @@
     <link rel="preload" as="style" href="/study-plan/sync.css?v=20260922-1">
     <link rel="preload" as="style" href="/knowledge-config-entry.css">
     <link rel="preload" as="style" href="/knowledge-review.css?v=4">
-    <link rel="stylesheet" href="/workspace.css?v=2">
+    <link rel="stylesheet" href="/workspace.css?v=3">
     <link rel="stylesheet" href="/device-panel.css?v=2">
   </head>
   <body class="knowledge-body">
@@ -85,7 +85,7 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
                     <path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12H7.5A2.5 2.5 0 0 1 5 16.5z"></path><path d="M5 16.5A2.5 2.5 0 0 1 7.5 14H19M9 8h6M9 11h4"></path>
                   </svg>
-                </span><strong>日记</strong><small>按模板智能合并</small>
+                </span><strong>日记</strong><small>选模板，接着写</small>
               </button>
               <button type="button" role="tab" data-kind="plan" aria-selected="false">
                 <span class="knowledge-mode-icon" aria-hidden="true">
@@ -192,6 +192,13 @@
               </button>
             </div>
             <div id="knowledge-compact-menu" class="knowledge-compact-menu" role="listbox" aria-label="输入设置选项" hidden></div>
+            <div id="knowledge-writing-bar" hidden>
+              <button id="writing-choose" type="button" aria-haspopup="dialog" aria-controls="writing-picker">
+                <span>模板</span><strong id="writing-current">默认模板</strong>
+                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <small id="writing-hint" aria-live="polite"></small>
+            </div>
             <label class="sr-only" for="knowledge-prompt">输入知识库问题或记录</label>
             <textarea id="knowledge-prompt" aria-describedby="sm-send-help" rows="2" maxlength="12000" placeholder="向知识库提问……" required></textarea>
             <span id="sm-send-help" class="sr-only">按 Enter 换行，按 Ctrl 加 Enter 或 Command 加 Enter 提交</span>
@@ -209,6 +216,7 @@
               <div class="knowledge-submit-actions">
                 <kbd id="sm-shortcut" aria-hidden="true">Ctrl ↵</kbd>
                 <button id="knowledge-cancel" class="kb-action--secondary" type="button" aria-label="取消当前思考" title="取消当前思考" hidden>取消思考</button>
+                <button id="writing-direct" type="button" title="直接套用模板，不调用模型" hidden>自己写</button>
                 <button id="knowledge-send" class="kb-action--primary" aria-keyshortcuts="Control+Enter Meta+Enter" type="submit">开始 <span>→</span></button>
               </div>
             </div>
@@ -231,6 +239,27 @@
       </section>
     </main>
 
+    <dialog id="writing-picker" class="knowledge-dialog" aria-labelledby="writing-heading">
+      <div class="knowledge-dialog-card" id="writing-card">
+        <header>
+          <h2 id="writing-heading">选择模板</h2>
+          <button type="button" id="writing-close" aria-label="关闭模板选择">×</button>
+        </header>
+        <div id="writing-list"></div>
+        <p id="writing-info" role="status"></p>
+        <div class="writing-files">
+          <button type="button" id="writing-import">从本地选择 .md</button>
+          <input type="file" accept=".md,text/markdown" id="writing-file" hidden>
+          <button type="button" id="writing-refresh">刷新模板</button>
+        </div>
+        <details id="writing-help">
+          <summary>如何长期使用自己的模板？</summary>
+          <p>将 Markdown 文件放进知识库的 <code id="writing-folder"></code>，再点「刷新模板」。用 <code>{{date}}</code> 填入日期，用 <code>{{content}}</code> 指定手写内容的位置。</p>
+          <p>本地选择的文件只在本页使用。选择 AI 整理时，模板正文会随本次输入发给当前模型。</p>
+        </details>
+      </div>
+    </dialog>
+
     <dialog id="knowledge-draft-dialog" aria-labelledby="sm-draft-heading" class="knowledge-dialog knowledge-draft-dialog">
       <form method="dialog" class="knowledge-dialog-card" id="knowledge-draft-form">
         <header>
@@ -239,6 +268,10 @@
         </header>
         <label id="knowledge-draft-title-field" hidden>笔记标题<input id="knowledge-draft-title" maxlength="80"></label>
         <p class="knowledge-target">保存位置：<code id="knowledge-draft-target"></code></p>
+        <details id="writing-original" hidden>
+          <summary>查看原日记 · 只读</summary>
+          <pre tabindex="0"></pre>
+        </details>
         <div class="knowledge-preview-tabs">
           <button type="button" data-preview="edit" aria-pressed="true">编辑 Markdown</button>
           <button type="button" data-preview="render" aria-pressed="false">渲染预览</button>
@@ -246,6 +279,7 @@
         <textarea id="knowledge-draft-content" aria-label="编辑 Markdown 草稿" rows="18" maxlength="524288"></textarea>
         <div id="knowledge-draft-rendered" tabindex="0" role="region" aria-label="草稿预览" class="knowledge-rendered" hidden></div>
         <div id="knowledge-plan-import" class="plan-import-panel" hidden></div>
+        <button type="button" id="writing-reload" hidden>保留本次编辑，载入最新日记</button>
         <p id="knowledge-draft-error" class="form-error" role="alert"></p>
         <footer>
           <button id="knowledge-discard-draft" type="button" class="quiet">放弃草稿</button>
@@ -333,6 +367,6 @@
     <script src="/vendor/katex/katex.min.js?v=0.18.1"></script>
     <script src="/vendor/katex/auto-render.min.js?v=0.18.1"></script>
     <script src="/agent-render.js?v=2"></script>
-    <script type="module" src="/knowledge.js?v=20261228-notes"></script>
+    <script type="module" src="/knowledge.js?v=20261228-writing"></script>
   </body>
 </html>

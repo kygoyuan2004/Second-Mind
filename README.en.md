@@ -117,10 +117,18 @@ Choose a Vault, port (default `8787`) and administrator password. The desktop ap
 | Check an answer<br>[45 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/review-en.mp4) | Search by keyword, meaning or both. Open the highlighted passage, read the surrounding lines and save the exchange with its sources. |
 | Build your own review<br>[36 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-citation.mp4) | Collect a passage, mark it as a key idea, completed, in progress, planned or unsorted. Add your interpretation and next step. Export the cards before leaving. |
 | Review a week with AI<br>[27 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-review.mp4) | Choose a date range. Check which notes the model read and which tasks are still plans. |
-| Plan tomorrow<br>[31 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-draft-schedule.mp4) | Select the items you want to schedule and confirm the draft. Diaries and scratch notes can also be edited before saving. |
+| Plan tomorrow<br>[31 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-draft-schedule.mp4) | Select the items you want to schedule and confirm the draft. |
+| Write twice in one day<br>[44 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-writing.mp4) | Capture a reading note, then add an evening reflection below your morning entry. Open the saved Markdown to check both. |
 | Study a video<br>[38 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-video-notes.mp4) | Check a formula against a timestamped frame before saving a Markdown draft. Frame analysis requires an image-capable model. |
 
 [Nine chapters with English captions](https://kygoyuan2004.github.io/Second-Mind/en/#hero) · [20-second preview](https://kygoyuan2004.github.io/Second-Mind/assets/videos/quick-look.mp4) · [Learning reviews](docs/learning-review.md)
+
+## Choose a template and keep writing
+
+The current source version has six built-in templates each for **Notes** (随心记) and **Diary** (日记). Use the template picker above the input. It remembers your choice for each mode and Vault. Choose **自己写** to start from a blank outline or edit your text without a model or **AI 整理** to request a draft.
+
+- **Personal templates** — Pick a local `.md` file for this page, or keep templates in `daily_doc/随心草稿/模板/` and `daily_doc/日记/模板/`. Existing `模板 1.md` files still work.
+- **Multiple entries per day** — If the date already has a diary, edit only the addition. Expand the read-only original and confirm the append. If another device saved first, reload the original, keep your edits and confirm again.
 
 ## Ask from your phone
 
@@ -159,8 +167,8 @@ An unused invitation expires after five minutes. Once approved, the connection h
       Test the model connection
     </td>
     <td width="50%" valign="top">
-      <a href="docs/assets/preview/second-mind-diary.png"><img src="docs/assets/preview/second-mind-diary.png" width="420" alt="Edit a diary draft"></a><br>
-      Edit a diary draft
+      <a href="docs/assets/preview/second-mind-diary.png"><img src="docs/assets/preview/second-mind-diary.png" width="420" alt="Review the morning entry before appending"></a><br>
+      Review the morning entry before appending
     </td>
   </tr>
   <tr>

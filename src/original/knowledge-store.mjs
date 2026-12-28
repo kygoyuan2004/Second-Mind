@@ -1,3 +1,4 @@
+import { appendPrefix, diaryFragment, prepareWriting, readDiary, writingOptions } from './writing-templates.mjs';
 import { isToolCache } from '../path-policy.mjs';
 import { reparseChildren } from '../../platform/private-storage.mjs';
 import { markPublicMessage } from '../public-errors.mjs';
@@ -65,6 +66,10 @@ function cleanRelative(value) {
 
 function sha256(value) {
   return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+function saveInputHash(changes) {
+  return sha256(changes.appendContent === undefined ? String(changes.content) : `append\0${changes.appendContent}`);
 }
 
 function normalizeSearch(value) {
@@ -235,6 +240,11 @@ function uniqueNames(names, reservedNames = []) {
     used.add(candidate.toLocaleLowerCase('zh-CN'));
     return candidate;
   });
+}
+
+function manualMarkdown(value) {
+  const text = String(value ?? '');
+  return text && !text.endsWith('\n') ? `${text}\n` : text;
 }
 
 function stripMarkdownFence(value) {
@@ -626,23 +636,37 @@ export class KnowledgeStore {
     }
     const date = parseDate(dateInput);
     const directoryRelative = this.paths[kind];
+    await this.assertPathNoSymlinks(directoryRelative);
     const directory = path.join(this.root, directoryRelative);
     const entries = await fsp.readdir(directory, { withFileTypes: true });
-    const existing = entries.find((entry) => {
-      if (!entry.isFile() || entry.isSymbolicLink()) return false;
-      const match = /^(\d{4})-(\d{1,2})-(\d{1,2})\.md$/.exec(entry.name);
-      return Boolean(
-        match &&
-        Number(match[1]) === date.year &&
-        Number(match[2]) === date.month &&
-        Number(match[3]) === date.day,
-      );
+    const matches = entries.filter((entry) => {
+      const match = /^(\d{4})-(\d{1,2})-(\d{1,2})\.md$/i.exec(entry.name);
+      if (!match || Number(match[1]) !== date.year
+        || Number(match[2]) !== date.month || Number(match[3]) !== date.day) return false;
+      if (!entry.isFile() || entry.isSymbolicLink()) {
+        if (kind === 'diary') throw knowledgeError(409, '该日期的日记路径不是普通文件。', 'DRAFT_CONFLICT');
+        return false;
+      }
+      return true;
     });
+    if (kind === 'diary' && matches.length > 1) {
+      throw knowledgeError(409, '找到多篇同日日记，请先在知识库中保留一个对应日期的文件。', 'DUPLICATE_DIARY');
+    }
+    const [existing] = matches;
     const filename = existing?.name || `${date.canonical}.md`;
     return { date: date.canonical, relative: `${directoryRelative}/${filename}`, exists: Boolean(existing) };
   }
 
-  async prepareDatedDocument(kind, dateInput) {
+  async writingOptions(kind, date) {
+    return writingOptions(this, kind, date);
+  }
+
+  async prepareNote(templateId, day, localTemplate) {
+    return prepareWriting(this, 'scratch', day, templateId, localTemplate);
+  }
+
+  async prepareDatedDocument(kind, dateInput, templateId, localTemplate) {
+    if (kind === 'diary') return prepareWriting(this, kind, dateInput, templateId, localTemplate);
     const target = await this.findDatedTarget(kind, dateInput);
     const template = await fsp.readFile(path.join(this.root, this.templates[kind]), 'utf8');
     let current = '';
@@ -679,8 +703,13 @@ export class KnowledgeStore {
     if (!DRAFT_KINDS.has(kind)) {
       throw knowledgeError(400, '只有日记、计划、随心记和视频整理可以生成草稿。', 'INVALID_DRAFT_KIND');
     }
-    let normalizedContent = kind === 'plan' ? normalizePlanMarkdown(content).content : stripMarkdownFence(content);
-    if (!normalizedContent.trim()) {
+    const manual = prepared?.manual === true && ['diary', 'scratch'].includes(kind);
+    let normalizedContent = kind === 'plan' ? normalizePlanMarkdown(content).content
+      : manual ? manualMarkdown(content) : stripMarkdownFence(content);
+    const append = kind === 'diary' && prepared?.sourceHash != null;
+    const prefix = append ? appendPrefix(prepared.current) : '';
+    if (append && !prepared.manual) normalizedContent = diaryFragment(normalizedContent, prepared);
+    if (!manual && !normalizedContent.trim()) {
       throw knowledgeError(502, 'AI 没有生成可保存的 Markdown。', 'EMPTY_DRAFT');
     }
     if (Buffer.byteLength(normalizedContent) > MAX_DRAFT_TEXT_BYTES) {
@@ -707,7 +736,7 @@ export class KnowledgeStore {
       targetRelative = prepared.relative;
       sourceHash = prepared.sourceHash;
       assetRelative = `${this.paths[kind]}/assets/${prepared.date}`;
-      existingAttachmentLines = extractAttachmentLines(prepared.current);
+      if (!append) existingAttachmentLines = extractAttachmentLines(prepared.current);
     }
 
     let reservedAttachmentNames = [];
@@ -757,7 +786,10 @@ export class KnowledgeStore {
       targetRelative,
       assetRelative,
       sourceHash,
-      content: normalizedContent,
+      content: prefix + normalizedContent,
+      ...(manual ? { manual: true, blankTemplate: prepared.blankTemplate } : {}),
+      ...(prepared?.templateName ? { templateName: prepared.templateName, templateId: prepared.templateId } : {}),
+      ...(kind === 'diary' ? { writeMode: append ? 'append' : 'create', appendOffset: prefix.length } : {}),
       attachments: persistedAttachments,
       existingAttachmentLines,
       createdAt: now.toISOString(),
@@ -818,6 +850,8 @@ export class KnowledgeStore {
       date: draft.date,
       targetPath: draft.targetRelative,
       content: draft.content,
+      ...(draft.templateName ? { templateName: draft.templateName, templateId: draft.templateId } : {}),
+      ...(draft.writeMode ? { writeMode: draft.writeMode, appendOffset: draft.appendOffset } : {}),
       attachments: draft.attachments.map(({ originalName, finalName, type, kind, bytes }) => ({
         originalName, finalName, type, kind, bytes,
       })),
@@ -852,10 +886,45 @@ export class KnowledgeStore {
     }
   }
 
-  async saveDraft(userId, id, changes = {}) {
-    const pending = (this.saveQueue || Promise.resolve()).catch(() => {}).then(() => this.saveDraftSerial(userId, id, changes));
+  queueSave(operation) {
+    const pending = (this.saveQueue || Promise.resolve()).catch(() => {}).then(operation);
     this.saveQueue = pending;
     return pending;
+  }
+
+  async saveDraft(userId, id, changes = {}) {
+    return this.queueSave(() => this.saveDraftSerial(userId, id, changes));
+  }
+
+  // Rebase a stale append only at the writer's request. This changes the private
+  // preview, never the diary. A second explicit confirmation is still required.
+  async refreshDiaryDraft(userId, id) {
+    return this.queueSave(async () => {
+      const { directory, draft } = await this.readDraft(userId, id);
+      if (draft.kind !== 'diary' || draft.writeMode !== 'append') {
+        throw knowledgeError(409, '这份草稿无法刷新原日记。', 'DRAFT_CONTEXT_INVALID');
+      }
+      const latest = await this.findDatedTarget('diary', draft.date);
+      if (!latest.exists || latest.relative !== draft.targetRelative) {
+        throw knowledgeError(409, '原日记已移动或删除，请保留新增内容后重新选择日期。', 'DRAFT_CONFLICT');
+      }
+      const current = await readDiary(this, latest.relative);
+      if (current === draft.content) {
+        throw knowledgeError(409, '当前日记已包含这次保存的完整内容，请先核对日记。', 'DRAFT_CONFLICT');
+      }
+      const prefix = appendPrefix(current);
+      draft.content = prefix + draft.content.slice(draft.appendOffset);
+      draft.appendOffset = prefix.length;
+      draft.sourceHash = sha256(current);
+      const temporary = path.join(directory, `${crypto.randomUUID()}.tmp`);
+      try {
+        await fsp.writeFile(temporary, JSON.stringify(draft), { flag: 'wx', mode: 0o600 });
+        await fsp.rename(temporary, path.join(directory, 'draft.json'));
+      } finally {
+        await fsp.rm(temporary, { force: true }).catch(() => {});
+      }
+      return this.publicDraft(draft);
+    });
   }
 
   async saveDraftSerial(userId, id, changes = {}) {
@@ -867,7 +936,7 @@ export class KnowledgeStore {
       receiptFile = path.join(this.draftRoot, '.save-receipts', `${sha256(Buffer.from(userId))}-${changes.operationId}.json`);
       const receipt = await fsp.readFile(receiptFile, 'utf8').then(JSON.parse, (error) => { if (error.code === 'ENOENT') return null; throw error; });
       if (receipt) {
-        if (receipt.draftId !== id || receipt.inputHash !== sha256(Buffer.from(String(changes.content)))) throw knowledgeError(409, '重试内容与原保存操作不一致。', 'DRAFT_CONFLICT');
+        if (receipt.draftId !== id || receipt.inputHash !== saveInputHash(changes)) throw knowledgeError(409, '重试内容与原保存操作不一致。', 'DRAFT_CONFLICT');
         if (receipt.committed || await this.currentHash(receipt.result.path) === receipt.result.hash) {
           await fsp.rm(this.draftDirectory(id), { recursive: true, force: true });
           this.index?.updatePaths([receipt.result.path]).catch(() => {});
@@ -878,7 +947,30 @@ export class KnowledgeStore {
     const { directory: draftDirectory, draft } = await this.readDraft(userId, id);
     const planContent = draft.kind === 'plan' ? normalizePlanMarkdown(changes.content ?? draft.content) : null;
     if (planContent?.ambiguous) throw knowledgeError(400, planContent.warning, 'INVALID_PLAN_CONTENT');
-    let content = planContent?.content ?? stripMarkdownFence(changes.content ?? draft.content);
+    const append = draft.kind === 'diary' && draft.writeMode === 'append';
+    let input = changes.content ?? draft.content;
+    let prefix = '';
+    if (append) {
+      prefix = draft.content.slice(0, draft.appendOffset);
+      if (changes.appendContent !== undefined) {
+        if (typeof changes.appendContent !== 'string' || changes.content !== undefined) {
+          throw knowledgeError(400, '请只提交本次新增的内容。', 'INVALID_DRAFT_CONTENT');
+        }
+        input = changes.appendContent;
+      } else {
+        // Older clients submit the complete preview. Never let edits change the original.
+        if (typeof input !== 'string' || !input.startsWith(prefix)) {
+          throw knowledgeError(409, '原日记受保护，请只编辑本次新增的内容。', 'DRAFT_CONFLICT');
+        }
+        input = input.slice(draft.appendOffset);
+      }
+    } else if (changes.appendContent !== undefined) {
+      throw knowledgeError(400, '此草稿不支持追加。', 'INVALID_DRAFT_CONTENT');
+    }
+    let content = planContent?.content ?? (draft.manual ? manualMarkdown(input) : stripMarkdownFence(input));
+    if (draft.blankTemplate && !draft.attachments.length && content.trim() === draft.content.slice(draft.appendOffset || 0).trim()) {
+      throw knowledgeError(400, '请先在模板里写下本次内容。', 'EMPTY_WRITING_INPUT');
+    }
     if (!content.trim() || Buffer.byteLength(content) > MAX_DRAFT_TEXT_BYTES) {
       throw knowledgeError(413, '草稿内容为空或超过 512 KB。', 'INVALID_DRAFT_CONTENT');
     }
@@ -900,7 +992,7 @@ export class KnowledgeStore {
       if (current !== draft.sourceHash) {
         throw knowledgeError(
           409,
-          '目标文件在草稿生成后已发生变化，请重新生成合并预览。',
+          '目标文件在草稿生成后已发生变化，请保留新增内容并重新生成预览。',
           'DRAFT_CONFLICT',
         );
       }
@@ -920,6 +1012,7 @@ export class KnowledgeStore {
       );
     }
 
+    if (append) content = prefix + content;
     const target = path.join(this.root, targetRelative);
     const targetParent = path.dirname(target);
     const realParent = await fsp.realpath(targetParent);
@@ -933,7 +1026,7 @@ export class KnowledgeStore {
 
     if (receiptFile) {
       await fsp.mkdir(path.dirname(receiptFile), { recursive: true, mode: 0o700 });
-      const receipt = { draftId: id, inputHash: sha256(Buffer.from(String(changes.content))),
+      const receipt = { draftId: id, inputHash: saveInputHash(changes),
         result: { ok: true, path: targetRelative, hash: sha256(Buffer.from(content)), title } };
       const temporary = `${receiptFile}.tmp`;
       const handle = await fsp.open(temporary, 'w', 0o600);
@@ -986,6 +1079,15 @@ export class KnowledgeStore {
             fs.constants.COPYFILE_EXCL,
           );
           copiedAttachments.push(destination);
+        }
+      }
+      // Another app may have edited the file or created a non-padded date while attachments were copied.
+      if (draft.kind === 'diary' && draft.writeMode) {
+        const latest = await this.findDatedTarget('diary', draft.date);
+        const original = latest.exists ? await fsp.readFile((await this.existingFile(latest.relative)).target) : null;
+        if (latest.relative !== targetRelative || (original ? sha256(original) : null) !== draft.sourceHash
+          || (append && (!original || prefix !== appendPrefix(original.toString('utf8'))))) {
+          throw knowledgeError(409, '这篇日记已变化，请保留新增内容并重新生成预览。', 'DRAFT_CONFLICT');
         }
       }
       await fsp.rename(noteTemporary, target);

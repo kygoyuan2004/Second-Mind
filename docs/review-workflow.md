@@ -63,6 +63,7 @@ Run `npm ci` and `npm run demo:review` from this development checkout. Use the p
 - 在首页点「亲手核对片中的引用」，切换两处出处，再试算不同的超时次数。[中文实录](assets/videos/answers-zh.md)和[英文实录](assets/videos/answers-en.md)保留软件当时导出的完整两轮回答。行号属于临时库中的摘录。网页不调用模型。
 - [20 秒短片](assets/videos/quick-look.mp4)由手机问答和桌面视频整理两次独立操作剪辑而成。[55 秒设备连接](assets/pairing/device-link.mp4)展示同一段对话中从低到中切换思考强度。使用的是手机尺寸浏览器。[在另一台设备上选择模型](device-link.md)。
 - 另有[摘录](assets/videos/demo-citation.mp4)、[阅读范围](assets/videos/demo-review.mp4)、[学习计划](assets/videos/demo-draft-schedule.mp4)和[视频草稿](assets/videos/demo-video-notes.mp4)。主机保存前可以逐张放大草稿配图，本地预览版最多保留四张。视频时间戳学习与复习卡仍属独立原型。
+- [44 秒实录](assets/videos/demo-writing.mp4)展示随心记的「读书摘记」和日记的「学习复盘」。打开最后保存的文件，可以看到晚上的新增内容接在早上的问题后面。
 - 这些录屏来自本地开发版。浏览器体验、离线示例和桌面首次启动使用三篇随附的示例笔记，跟主片的 50 份摘录分开。模型配置和原始笔记没有随录屏分发。
 
 ## 官网演示与验收

@@ -93,7 +93,7 @@ async function installVideos(assetOutput) {
   const folder = path.join(SCREENSHOT_SOURCE, 'videos');
   const destination = path.join(assetOutput, 'videos');
   await mkdir(destination, { recursive: true });
-  const titles = ['quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-video-notes', 'full-tour'];
+  const titles = ['quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-writing', 'demo-video-notes', 'full-tour'];
   const files = titles.flatMap(title => ['.mp4', '.jpg', '-zh.vtt', '-en.vtt'].map(ext => title + ext));
   files.push('answers-zh.md', 'answers-en.md', 'tour-cover-zh.jpg', 'tour-cover-en.jpg');
   for (const file of files) {

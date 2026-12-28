@@ -269,6 +269,10 @@ async function checkHome(page, language, sample) {
       return v.currentTime >= 21.19 && v.readyState >= 2 && !v.paused;
     });
     assert.equal(await paired.evaluate(v => v.duration), 55);
+    await page.locator('#writing').click();
+    await page.waitForFunction(() => document.querySelector('.film-slot video')?.duration === 44);
+    await page.locator('#short-film button').click();
+    await page.waitForFunction(() => !document.querySelector('.film-slot video'));
     await page.locator('.short-grid a').last().click();
     const dialog = page.locator('#short-film');
     await page.waitForFunction(() => document.querySelector('.film-slot video')?.duration === 38);

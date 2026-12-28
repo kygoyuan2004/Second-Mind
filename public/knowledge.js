@@ -1,3 +1,4 @@
+import { mountWriting, presentWritingDraft } from './knowledge-writing.js?v=1';
 import { mountDevicePanel } from './device-panel.js?v=3';
 import { mountWorkspace } from './workspace.js?v=1';
 import { studyLesson } from './knowledge-lesson.js?v=2';
@@ -197,9 +198,9 @@ const kindCopy = {
   },
   diary: {
     title: '日记模式',
-    heading: '写一篇日记',
-    placeholder: '说说今天发生的事项、感悟和其他需要记录的内容……',
-    state: '如果这一天已有日记，AI 会保留原文，把新内容合并到草稿里。',
+    heading: '记下今天的事',
+    placeholder: '今天有什么想留下来的？',
+    state: '选一个模板，写下这一刻。当天已有日记时，确认后只在末尾追加。',
   },
   plan: {
     title: '计划模式',
@@ -211,7 +212,7 @@ const kindCopy = {
     title: '随心记模式',
     heading: '记下一个想法',
     placeholder: '记录刚学到的内容，也可以添加图片、PDF或文本文件……',
-    state: '写几句话，或加一份文件。AI 会拟好标题，整理成笔记。确认后才会保存附件。',
+    state: '选一个模板，写下刚学到的内容。可以自己编辑，也可以让 AI 整理成笔记。',
   },
   video: {
     title: '视频整理模式',
@@ -230,7 +231,7 @@ function welcomeMarkup() {
   if (state.kind !== 'qa') {
     const mode = kindCopy[state.kind];
     return `<h2>${mode.heading}</h2><p>${mode.state}</p>
-      ${hasModel() ? '' : `<p>生成草稿需要可用模型。<a href="${settings}">配置模型连接</a></p>`}`;
+      ${hasModel() ? '' : `<p>${writingMode() ? '自己写无需连接模型。' : '生成草稿需要可用模型。'}<a href="${settings}">配置模型连接</a></p>`}`;
   }
   const sample = new URL(location.href).searchParams.get('sample') === 'review';
   const heading = sample ? (hasModel() ? '问问这三篇笔记' : '试读一次 AI 问答') : hasModel() ? '问问你的笔记' : '先找一段原文';
@@ -692,7 +693,8 @@ function setBusy(value) {
   elements.stop.hidden = !value;
   elements.cancel.hidden = !value;
   elements.send.hidden = value;
-  elements.send.disabled = value || (!hasModel() && state.kind !== 'qa');
+  elements.send.disabled = value || (!hasModel() && state.kind !== 'qa' && !writingMode());
+  writing.setBusy(value);
   elements.list.disabled = value;
   elements.find.hidden = value || state.kind !== 'qa' || !hasModel();
   document.querySelector('#knowledge-review-open').hidden = value;
@@ -1068,6 +1070,7 @@ function setKind(kind, reset = true) {
     button.setAttribute('aria-selected', String(button.dataset.kind === kind));
   });
   elements.dateField.hidden = !['diary', 'plan'].includes(kind);
+  writing.activate(kind);
   elements.videoOutputField.hidden = kind !== 'video';
   elements.webField.hidden = kind !== 'qa';
   elements.searchPanel.hidden = kind !== 'qa';
@@ -1085,7 +1088,7 @@ function setKind(kind, reset = true) {
   elements.attachmentHelp.textContent = videoMode
     ? '支持上传或粘贴链接 · 单个最大 1 GB · 最长 2 小时'
     : '支持粘贴 · 最多 8 个 · 单个 5 MB · 总计 15 MB';
-  elements.prompt.required = !videoMode;
+  elements.prompt.required = !videoMode && (!writingMode(kind) || hasModel());
   if (videoMode && !state.status?.videoProcessing?.visionModelIds?.includes(elements.model.value)) {
     const visualModel = state.status?.videoProcessing?.visionModelIds?.find((id) => (
       state.status?.models?.some((model) => model.id === id && model.available !== false)
@@ -1098,8 +1101,9 @@ function setKind(kind, reset = true) {
   elements.app.classList.toggle('without-model', !hasModel());
   elements.app.classList.toggle('keyword-only', keywordOnly);
   elements.prompt.placeholder = keywordOnly ? '输入关键词搜索，或输入「列出昨天修改的笔记」后点列清单' : kindCopy[kind].placeholder;
-  elements.send.textContent = keywordOnly ? '搜原文' : !hasModel() ? '需连接模型' : kind === 'qa' ? '问 AI' : '生成草稿';
-  elements.send.disabled = !hasModel() && !keywordOnly;
+  elements.send.textContent = writingMode(kind) ? (hasModel() ? 'AI 整理' : '自己写')
+    : keywordOnly ? '搜原文' : !hasModel() ? '需连接模型' : kind === 'qa' ? '问 AI' : '生成草稿';
+  elements.send.disabled = !hasModel() && !keywordOnly && !writingMode(kind);
   elements.app.querySelector('.knowledge-generation-settings').hidden = !hasModel() && !['diary', 'plan'].includes(kind);
   elements.list.hidden = !keywordOnly;
   elements.find.hidden = kind !== 'qa' || !hasModel();
@@ -1763,14 +1767,81 @@ async function openLinkedSource() {
 }
 window.addEventListener('hashchange', openLinkedSource);
 
+const writing = mountWriting({
+  api, dateField: elements.dateField, date: elements.date, today: todayInShanghai,
+  contextKey: () => JSON.stringify([knowledgeBaseId, state.session?.user?.id]),
+  hasModel, notify: toast,
+});
+
+function writingMode(kind = state.kind) {
+  return kind === 'diary' || kind === 'scratch';
+}
+
+let manualDraft = null;
+async function editDirectly() {
+  if (state.busy || !writingMode()) return;
+  const submitted = elements.prompt.value;
+  const files = state.attachments.slice();
+  const selection = writing.selection();
+  const date = state.kind === 'diary' ? elements.date.value : undefined;
+  clearFormError();
+  if (manualDraft && manualDraft.submitted === submitted && manualDraft.kind === state.kind
+    && manualDraft.date === date && manualDraft.selection.templateId === selection.templateId
+    && manualDraft.selection.localTemplate === selection.localTemplate
+    && manualDraft.files.length === files.length && files.every((f, i) => f === manualDraft.files[i])
+    && Date.parse(manualDraft.draft.expiresAt) > Date.now()) {
+    openDraft(manualDraft.draft);
+    elements.draftTitle.value = manualDraft.title;
+    elements.draftContent.value = manualDraft.content;
+    elements.draftContent.focus();
+    return;
+  }
+  setBusy(true);
+  elements.cancel.hidden = true;
+  elements.stop.hidden = true;
+  try {
+    const draft = await api('/api/knowledge/writing-drafts', {
+      method: 'POST',
+      body: JSON.stringify({
+        kind: state.kind, prompt: submitted, ...selection, date,
+        attachments: files.map(({ name, type, data }) => ({ name, type, data })),
+      }),
+    });
+    openDraft(draft);
+    manualDraft = { id: draft.id, submitted, files, kind: state.kind, date, selection, draft,
+      title: elements.draftTitle.value, content: elements.draftContent.value };
+    if (!submitted.trim()) {
+      const editor = elements.draftContent;
+      const heading = /^#{2,6}[ \t]+[^\r\n]*\n\n/m.exec(editor.value);
+      const at = heading ? heading.index + heading[0].length : editor.value.length;
+      editor.focus();
+      editor.setSelectionRange(at, at);
+    }
+  } catch (error) {
+    setFormError(error.message);
+    if (error.code === 'TEMPLATE_UNAVAILABLE') writing.refresh();
+  } finally {
+    setBusy(false);
+  }
+}
+document.getElementById('writing-direct').addEventListener('click', editDirectly);
+for (const input of [elements.draftTitle, elements.draftContent]) {
+  input.addEventListener('input', () => {
+    if (manualDraft && manualDraft.id === state.draft?.id) {
+      manualDraft.title = elements.draftTitle.value;
+      manualDraft.content = elements.draftContent.value;
+    }
+  });
+}
+
 function openDraft(draft) {
   state.draft = draft;
+  reloadDiary.hidden = true;
   elements.draftTitleField.hidden = !['scratch', 'video'].includes(draft.kind);
   elements.draftTitle.value = draft.title || '';
   elements.draftTarget.textContent = draft.targetPath;
-  elements.draftContent.value = draft.content || '';
+  presentWritingDraft(draft, elements);
   planImport.open(draft);
-  elements.saveDraft.textContent = '确认保存 →';
   elements.discardDraft.disabled = false;
   elements.draftError.textContent = '';
   showDraftView('edit');
@@ -1792,6 +1863,30 @@ function showDraftView(view) {
   if (rendered) renderMarkdown(elements.draftRendered, elements.draftContent.value);
 }
 
+const reloadDiary = document.getElementById('writing-reload');
+reloadDiary.addEventListener('click', async () => {
+  const id = state.draft?.id;
+  if (!id || reloadDiary.disabled || elements.saveDraft.disabled) return;
+  reloadDiary.disabled = elements.saveDraft.disabled = elements.discardDraft.disabled = true;
+  try {
+    const draft = await api(`/api/knowledge/drafts/${encodeURIComponent(id)}/refresh-diary`, { method: 'POST', body: '{}' });
+    if (!elements.draftDialog.open || state.draft?.id !== id) return;
+    const edited = elements.draftContent.value;
+    openDraft(draft);
+    elements.draftContent.value = edited;
+    if (manualDraft?.id === id) {
+      manualDraft.draft = draft;
+      manualDraft.content = edited;
+    }
+    document.getElementById('writing-original').open = true;
+    toast('已载入最新日记，请核对后再确认追加。');
+  } catch (error) {
+    elements.draftError.textContent = error.message;
+  } finally {
+    reloadDiary.disabled = elements.saveDraft.disabled = elements.discardDraft.disabled = false;
+  }
+});
+
 async function saveCurrentDraft() {
   if (!state.draft || elements.saveDraft.disabled) return;
   elements.saveDraft.disabled = true;
@@ -1810,7 +1905,9 @@ async function saveCurrentDraft() {
       : await api(`/api/knowledge/drafts/${encodeURIComponent(state.draft.id)}/save`, {
         method: 'POST', body: JSON.stringify({
           title: ['scratch', 'video'].includes(state.draft.kind) ? elements.draftTitle.value.trim() : undefined,
-          content: elements.draftContent.value, ...selection,
+          ...(state.draft.writeMode === 'append'
+            ? { appendContent: elements.draftContent.value } : { content: elements.draftContent.value }),
+          ...selection,
         }),
       });
     if (result.schedule?.status === 'pending') {
@@ -1818,18 +1915,39 @@ async function saveCurrentDraft() {
     }
     elements.draftDialog.close();
     const summary = result.schedule ? `；已加入 ${result.schedule.added} 项，跳过 ${result.schedule.skipped} 项重复安排` : '';
-    appendNotice(`已保存到 ${result.path}${summary}`);
+    const appended = state.draft.writeMode === 'append';
+    if (manualDraft?.id === state.draft.id) {
+      if (elements.prompt.value === manualDraft.submitted) {
+        elements.prompt.value = '';
+        elements.prompt.style.height = '';
+      }
+      state.attachments = state.attachments.filter((file) => !manualDraft.files.includes(file));
+      renderAttachments();
+      manualDraft = null;
+    }
+    if (state.draft.kind === 'diary') writing.refresh();
+    appendNotice(`${appended ? '已追加到日记末尾' : '已保存到'} ${result.path}${summary}`);
+    if (writingMode(state.draft.kind)) {
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'writing-saved';
+      open.textContent = state.draft.kind === 'diary' ? '查看完整日记' : '查看已保存的笔记';
+      open.addEventListener('click', () => openSource(result.path, '', undefined, open));
+      elements.transcript.lastElementChild.append(open);
+      scrollTranscript();
+    }
     if (result.schedule) {
       const link = document.createElement('a');
       link.href = `/study-plan/daily.html?date=${encodeURIComponent(result.date)}&knowledgeBaseId=${encodeURIComponent(knowledgeBaseId)}`;
       link.textContent = '查看每日安排 ↗'; link.className = 'knowledge-open-draft';
       elements.transcript.append(link);
     }
-    toast(`已保存：${result.path}${summary}`);
+    toast(appended ? '已追加到日记末尾，原文保持不变。' : `已保存：${result.path}${summary}`);
     state.draft = null;
-    await loadConversations().catch((error) => toast(`计划已保存，但历史列表未刷新：${error.message}`));
+    await loadConversations().catch((error) => toast(`已保存，但历史列表未刷新：${error.message}`));
   } catch (error) {
     if (error.status === 409) {
+      if (state.draft?.writeMode === 'append' && error.code === 'DRAFT_CONFLICT') reloadDiary.hidden = false;
       if (selection?.retryId) {
         planImport.open(state.draft);
         elements.saveDraft.textContent = '确认保存 →';
@@ -1853,6 +1971,7 @@ async function discardCurrentDraft() {
   try {
     await api(`/api/knowledge/drafts/${encodeURIComponent(state.draft.id)}`, { method: 'DELETE' });
     elements.draftDialog.close();
+    if (manualDraft?.id === state.draft.id) manualDraft = null;
     state.draft = null;
     toast('待确认草稿已清理。');
   } catch (error) {
@@ -2331,6 +2450,7 @@ elements.form.addEventListener('submit', async (event) => {
   if (state.busy) return;
   const submittedText = elements.prompt.value;
   const enteredPrompt = submittedText.trim();
+  if (!hasModel() && writingMode()) return editDirectly();
   if (!hasModel()) {
     if (state.kind !== 'qa') return setFormError('请先连接模型。');
     if (!enteredPrompt) return;
@@ -2377,6 +2497,7 @@ elements.form.addEventListener('submit', async (event) => {
         kind: state.kind,
         prompt,
         taskMode: state.kind === 'qa' ? elements.taskMode.value : 'normal',
+        ...writing.selection(),
         date: ['diary', 'plan'].includes(state.kind) ? elements.date.value : undefined,
         model: elements.model.value,
         modelCatalogRevision: state.status.modelCatalogRevision,
@@ -2404,6 +2525,7 @@ elements.form.addEventListener('submit', async (event) => {
       await api(`/api/knowledge/video-uploads/${encodeURIComponent(uploaded.id)}`, { method: 'DELETE', body: '{}' }).catch(() => {});
     }
     setBusy(false);
+    if (error.code === 'TEMPLATE_UNAVAILABLE') writing.refresh();
     completeProcess(false, error.message);
     setStatus('error', '任务未启动', error.message);
     setFormError(error.message);

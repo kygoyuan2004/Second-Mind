@@ -121,10 +121,18 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 | 核对 AI 回答<br>[45 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/review-zh.mp4) | 用关键词、语义或混合检索找到笔记。点开引用，读高亮行的上下文，再把问答和出处一起保存。 |
 | 自己整理「我的回顾」<br>[36 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-citation.mp4) | 摘下有用的原句，标成学习要点、已完成、进行中、仅计划或待归类，补上自己的理解和下一步。离开前导出卡片。 |
 | 让 AI 回顾一周<br>[27 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-review.mp4) | 选择日期范围，检查 AI 实际读过哪些材料。核对已完成的工作和还在计划中的事项。 |
-| 安排明天<br>[31 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-draft-schedule.mp4) | 从计划草稿里勾选要做的事，确认后写入笔记和对应日期的安排。日记、随心记也能先改再存。 |
+| 安排明天<br>[31 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-draft-schedule.mp4) | 从计划草稿里勾选要做的事，确认后写入笔记和对应日期的安排。 |
+| 记笔记，续写日记<br>[44 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-writing.mp4) | 上午记下读书时的问题，晚上用「学习复盘」补上答案。确认后打开同一个 Markdown 文件，查看两次记录。 |
 | 整理视频<br>[38 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-video-notes.mp4) | 对照时间点和关键画面，检查 AI 写下的公式，再保存 Markdown 草稿。分析画面需要支持图片输入的模型。 |
 
 [完整导览 · 9 章普通话旁白](https://kygoyuan2004.github.io/Second-Mind/assets/videos/full-tour.mp4) · [20 秒短片](https://kygoyuan2004.github.io/Second-Mind/assets/videos/quick-look.mp4) · [学习回顾说明](docs/learning-review.md)
+
+## 选模板，接着写
+
+在当前源码版的「随心记」或「日记」里，点输入框上方的**模板**。两种模式各有 6 个内置模板，选择会按知识库分别记住。点「自己写」可以从空白模板开始，也可以直接编辑已输入的文字。需要整理时，点「AI 整理」。
+
+- **用自己的模板**　选一个本地 `.md` 文件即可临时使用。常用模板可以放进 `daily_doc/随心草稿/模板/` 或 `daily_doc/日记/模板/`。原来的 `模板 1.md` 仍可使用。
+- **一天写多次**　已有当天的日记时，编辑区只显示新增内容。展开「查看原日记」核对，点「确认追加」。若原文已被其他设备修改，可以保留本次编辑，载入最新日记再确认。
 
 ## 笔记在电脑上，手机接着问
 
@@ -161,8 +169,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
       检查模型连接
     </td>
     <td width="50%" valign="top">
-      <a href="docs/assets/preview/second-mind-diary.png"><img src="docs/assets/preview/second-mind-diary.png" width="420" alt="修改日记草稿"></a><br>
-      修改日记草稿
+      <a href="docs/assets/preview/second-mind-diary.png"><img src="docs/assets/preview/second-mind-diary.png" width="420" alt="对照早上的日记，确认追加"></a><br>
+      对照早上的日记，确认追加
     </td>
   </tr>
   <tr>

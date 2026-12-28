@@ -6,12 +6,7 @@ import path from 'node:path';
 import { KnowledgeStore, knowledgeInternals } from './original/knowledge-store.mjs';
 import { VaultStore as LegacyDraftStore } from './vault-store.mjs';
 
-// Fresh installations have no personal templates. These neutral starter
-// templates are used in memory; existing Vault templates always take priority.
-const STARTER_TEMPLATES = {
-  diary: '# YYYY-MM-DD 日记\n\n## 今日事项\n\n## 感悟反思\n\n## 其他\n',
-  plan: '# YYYY-MM-DD 计划\n\n## 任务清单\n\n- [ ] \n\n## 备注\n',
-};
+const STARTER_PLAN = '# YYYY-MM-DD 计划\n\n## 任务清单\n\n- [ ] \n\n## 备注\n';
 
 export class SdkKnowledgeStore extends KnowledgeStore {
   constructor(config, legacyConfig, index) {
@@ -38,12 +33,13 @@ export class SdkKnowledgeStore extends KnowledgeStore {
     }
   }
 
-  async prepareDatedDocument(kind, date) {
+  async prepareDatedDocument(kind, date, templateId, localTemplate) {
+    if (kind === 'diary') return super.prepareDatedDocument(kind, date, templateId, localTemplate);
     const target = await this.findDatedTarget(kind, date);
     await this.assertPathNoSymlinks(this.templates[kind]);
     let template;
     try { template = await fs.readFile(path.join(this.root, this.templates[kind]), 'utf8'); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; template = STARTER_TEMPLATES[kind]; }
+    catch (error) { if (error.code !== 'ENOENT') throw error; template = STARTER_PLAN; }
     const current = target.exists ? await fs.readFile((await this.existingFile(target.relative)).target, 'utf8') : '';
     return { ...target, template: template.replaceAll('YYYY-MM-DD', target.date), current,
       sourceHash: target.exists ? crypto.createHash('sha256').update(current).digest('hex') : null };

@@ -1092,3 +1092,140 @@ dialog::backdrop { background: #0a1d364f; backdrop-filter: none; }
   .knowledge-toggle input::before { display: none; }
   .knowledge-modes button[aria-selected=true], #sm-citations button[aria-pressed=true] { outline: 2px solid Highlight; }
 }
+
+/* The active template and the effect of saving stay next to the text being written. */
+#knowledge-writing-bar {
+  display: flex; flex-shrink: 0; align-items: center; gap: 12px; min-width: 0;
+  padding: 11px 14px 0; color: var(--quiet);
+}
+#knowledge-writing-bar:not([hidden]) ~ #knowledge-prompt { padding-top: 10px; }
+#writing-choose, #writing-direct, .writing-files button {
+  border: 1px solid var(--line); border-radius: 8px;
+  min-height: 34px; padding: 5px 10px; font: 500 13px/1.45 var(--ui);
+  color: var(--copy); background: var(--paper); box-shadow: none; white-space: nowrap;
+}
+#writing-choose { min-width: 0; max-width: 47%; color: var(--pen); border-color: transparent; background: var(--selected); }
+#writing-choose strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+#writing-choose :is(span,svg) { flex: none; }
+#writing-choose:hover, #writing-direct:hover, .writing-files button:hover { color: var(--pen); border-color: var(--ring); }
+#writing-hint { font: 400 13px/1.6 var(--ui); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#knowledge-writing-bar[data-append=true] #writing-hint { color: var(--pen); }
+#knowledge-writing-bar #knowledge-date-field {
+  margin: 0; flex: none; display: flex; align-items: center;
+  color: var(--quiet); font-size: 0; gap: 0;
+}
+#knowledge-writing-bar #knowledge-date {
+  width: 134px; min-width: 0; min-height: 34px; border: 1px solid var(--line);
+  border-radius: 8px; font: 500 13px/1.4 var(--ui); color: var(--copy);
+  background: var(--paper); box-shadow: none; padding: 4px 7px; margin: 0;
+}
+#knowledge-writing-bar #knowledge-date:is(:hover,:focus) { border-color: var(--ring); }
+#writing-direct { min-height: 38px; font-size: 14px; padding-inline: 12px; }
+.knowledge-submit-actions:has(#writing-direct:not([hidden])) { gap: 8px; }
+.knowledge-submit-actions:has(#writing-direct:not([hidden])) #sm-shortcut { display: none; }
+.knowledge-body #writing-picker { width: min(650px,95%); }
+#writing-card header { margin-bottom: 12px; }
+#writing-list h3 { font: 550 13px/1.5 var(--ui); color: var(--quiet); margin: 16px 0 8px; }
+.writing-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.writing-choices button {
+  padding: 13px 14px; position: relative; display: flex; flex-direction: column; text-align: left;
+  gap: 4px; justify-content: flex-start; align-items: stretch;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 10px; min-width: 0; width: 100%; box-shadow: none; height: auto;
+  white-space: normal; overflow-wrap: anywhere; transform: none;
+}
+.writing-choices button:hover { border-color: var(--ring); background: var(--wash); transform: none; }
+.writing-choices button[aria-pressed=true] { color: var(--pen); border-color: var(--pen); background: var(--selected); }
+.writing-choices button[aria-pressed=true]::after {
+  position: absolute; top: 16px; right: 15px; content: ''; width: 6px; height: 11px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(42deg);
+}
+.writing-choices strong { font: 620 15px/1.5 var(--ui); padding-right: 18px; color: inherit; }
+.writing-choices small { color: var(--copy); font: 400 13px/1.65 var(--ui); }
+.writing-files {
+  padding-top: 16px; margin-top: 18px; border-top: 1px solid var(--line);
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+}
+#writing-info:empty { display: none; }
+#writing-info, #writing-help { color: var(--quiet); font: 400 13px/1.65 var(--ui); margin: 12px 0 0; }
+#writing-help p { margin: 5px 0; }
+#writing-help code { color: var(--copy); overflow-wrap: anywhere; }
+#writing-original { padding: 10px 14px; margin: 10px 0; background: var(--wash); border-radius: 8px; }
+#writing-original summary, #writing-help summary { cursor: pointer; font-size: 13px; color: var(--copy); }
+#writing-original pre {
+  white-space: pre-wrap; max-height: 19dvh; overflow: auto; overflow-wrap: anywhere;
+  font: 400 13px/1.75 var(--mono); padding: 5px 0; margin: 5px 0 0; background: transparent; color: var(--copy);
+}
+#knowledge-draft-form header .mini-label { overflow-wrap: anywhere; }
+@container thread (max-width: 570px) {
+  #knowledge-writing-bar { gap: 8px; padding: 8px 10px 0; }
+  #writing-choose { max-width: 51%; min-height: 36px; padding-inline: 8px; gap: 4px; }
+  #writing-choose span { display: none; }
+  #writing-hint { font-size: 12px; }
+  #knowledge-writing-bar #knowledge-date { width: 124px; padding-inline: 4px; min-height: 36px; }
+  #writing-direct { font-size: 13px; padding-inline: 9px; min-height: 40px; }
+  .knowledge-submit-actions:has(#writing-direct:not([hidden])) { gap: 5px; }
+}
+@container thread (max-width: 420px) {
+  #knowledge-writing-bar:has(#knowledge-date) #writing-hint { flex: none; }
+  #knowledge-writing-bar #knowledge-date { font-size: 12px; width: 113px; }
+  .knowledge-composer:has(#writing-direct:not([hidden])) :is(#knowledge-mic,#knowledge-attach) {
+    overflow: hidden; font-size: 0; gap: 0; width: 36px; min-width: 36px; padding: 0;
+  }
+}
+@media (max-width: 560px) {
+  .writing-choices { grid-template-columns: minmax(0,1fr); gap: 7px; }
+  .writing-choices button { padding: 10px 12px; gap: 2px; }
+  .writing-files button { min-height: 40px; }
+  #writing-card { padding-bottom: 18px; }
+}
+@media (max-height: 435px) {
+  .knowledge-composer:has(#knowledge-writing-bar:not([hidden])) { max-height: 76dvh; }
+  #knowledge-writing-bar { padding-top: 4px; }
+  #knowledge-writing-bar:not([hidden]) ~ #knowledge-prompt { min-height: 39px; padding-block: 6px 3px; }
+}
+#writing-date-label { display: none; }
+#knowledge-writing-bar #knowledge-date-field { position: relative; }
+#knowledge-writing-bar #writing-date-label {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  position: absolute; inset: 0; font: 500 13px/1.4 var(--ui); color: var(--copy);
+  background: var(--paper); border: 1px solid var(--line); border-radius: 8px;
+  white-space: nowrap; pointer-events: none;
+}
+#knowledge-writing-bar #writing-date-label::before {
+  content: ''; width: 15px; height: 15px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-linecap='round' stroke-width='1.6'%3E%3Crect x='2.5' y='4' width='15' height='13.5' rx='2'/%3E%3Cpath d='M6 2v4m8-4v4M3 8.5h14'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#knowledge-writing-bar #knowledge-date { cursor: pointer; position: relative; }
+#knowledge-writing-bar #knowledge-date::-webkit-calendar-picker-indicator {
+  position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0; margin: 0;
+}
+#knowledge-writing-bar #knowledge-date:focus-visible + #writing-date-label { display: none; }
+#knowledge-writing-bar #knowledge-date:hover + #writing-date-label { border-color: var(--ring); }
+#knowledge-draft-form #writing-reload { margin-top: 12px; color: var(--pen); border-color: var(--ring); }
+#knowledge-draft-form[data-writing=true] #knowledge-draft-rendered :is(h1,h2,h3) {
+  margin-block: .85em .25em; font: 650 18px/1.45 var(--ui);
+}
+#knowledge-draft-form[data-writing=true] #knowledge-draft-rendered > :first-child { margin-top: 0; }
+#knowledge-draft-form[data-writing=true] #knowledge-draft-rendered p { margin: 0 0 .6em; }
+#writing-original pre { max-height: 16dvh; }
+#writing-original summary { font-weight: 550; }
+#writing-original[open] { border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }
+.writing-choices small { text-wrap: pretty; }
+@container thread (min-width: 480px) {
+  #knowledge-writing-bar[data-append=true] #writing-hint::before { content: '已有日记 · '; }
+}
+@container thread (max-width: 420px) {
+  #knowledge-writing-bar #writing-date-label { gap: 5px; font-size: 12px; }
+  #knowledge-writing-bar #writing-date-label::before { display: none; }
+}
+
+.knowledge-transcript .knowledge-notice:has(.writing-saved) {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; overflow-wrap: anywhere;
+}
+.knowledge-transcript .writing-saved {
+  display: inline-flex; align-items: center; flex: none; width: fit-content; min-height: 38px;
+  padding: 7px 13px; border-radius: 8px; background: var(--selected); color: var(--pen);
+  border: 1px solid transparent; font: 550 14px/1.5 var(--ui); box-shadow: none;
+}
+.knowledge-transcript .writing-saved:hover { border-color: var(--ring); transform: none; }

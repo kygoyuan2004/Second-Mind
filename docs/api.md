@@ -137,6 +137,21 @@ SSE frames contain monotonically increasing numeric IDs. `Last-Event-ID` resumes
 - `task_error` followed by terminal `done` on failure;
 - `done` with `completed`, `failed`, `cancelled`, or `timed_out` status.
 
+## Note and diary templates
+
+All writing routes require an authenticated workspace session. Pass `knowledgeBaseId` to select the Vault. Paired guests retain their existing read-only search and optional Q&A access.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/knowledge/writing-templates?kind=diary&date=2026-04-05` | `templates`, `defaultId`, normalized `date` and whether a diary `exists` |
+| `GET /api/knowledge/writing-templates?kind=scratch` | Personal and built-in note outlines, without file contents |
+| `POST /api/knowledge/writing-drafts` | Fill a private Markdown draft from the input and selected template without a model |
+| `POST /api/knowledge/drafts/DRAFT_ID/refresh-diary` | Refresh the protected original for an existing append draft. Keep unsaved edits in the editor and confirm separately. |
+
+Both direct drafts and `POST /api/knowledge/tasks` support `kind` (`diary` or `scratch`), `prompt`, optional `attachments` and `templateId`. Include `date` for a diary. Choose an ID returned for that Vault and mode or omit it for the default. A transient template uses `"templateId":"local"` and `"localTemplate":{"name":"Lab.md","content":"## Observations\n\n{{content}}"}`. Only submit a local file the user chose. The server resolves Vault templates from its own catalog. A stale selection returns `409 TEMPLATE_UNAVAILABLE`.
+
+The catalog accepts UTF-8 Markdown templates up to 64 KiB. `DIARY_TEMPLATE` and `SCRATCH_TEMPLATE` can set preferred Vault-relative files. The built-in defaults are `daily` and `free`. Existing `模板 1.md` files in the corresponding record folder take priority over the built-ins. A `模板/` subfolder, `模板/日记/`, `模板/笔记/`, `Templates/日记/` and `Templates/笔记/` also work. Date placeholders include `{{date}}` and `YYYY-MM-DD`. Direct edits fill `{{content}}` or place the input after the first section heading. Scratch templates can use `{{title}}`.
+
 ## Draft confirmation
 
 | Method and route | Purpose |
@@ -146,6 +161,8 @@ SSE frames contain monotonically increasing numeric IDs. `Last-Event-ID` resumes
 | `DELETE /api/knowledge/drafts/DRAFT_ID?knowledgeBaseId=ID` | Discard a draft |
 
 The save JSON body carries `knowledgeBaseId`, edited Markdown `content`, and an optional scratch/video `title`. The server does not trust the client path blindly. It rechecks ownership, expiry, destination policy, symbolic links, target hash, attachment names, and concurrent changes.
+
+When `writeMode` is `append`, show the protected prefix of `content` as read-only and edit `content.slice(appendOffset)` (JavaScript UTF-16 offsets). Send only `appendContent` for this save. Older clients may submit `content` including the exact unchanged prefix. The server verifies the original against the file again before the final rename. Existing UTF-8 diaries up to 8 MiB are supported. Duplicate date filenames or changed files require review. A changed original produces `409 DRAFT_CONFLICT`. Refresh the private preview and ask for confirmation again.
 
 A successful save returns the relative path plus any warnings. `AUDIT_WRITE_FAILED` can be returned as a post-commit warning when the note write succeeded but the audit append failed. Clients must not blindly repeat that save.
 

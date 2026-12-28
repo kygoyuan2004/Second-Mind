@@ -6,7 +6,9 @@ Self-hosting controls storage and credentials. It does not make an external mode
 | --- | --- | --- |
 | Login, settings read, registry changes | Authentication and private configuration | None from the application |
 | Keyword indexing/search | Vault reads, tokenizer, lexical index | None |
-| Q&A or writing | Original task preparation and SDK tools | User input, accepted attachments, selected note excerpts, conversation context |
+| Q&A, AI notes or plans | Original task preparation and SDK tools | User input, selected template, accepted attachments, selected note excerpts, conversation context |
+| AI diary | Date lookup, private preview, protected original and append on confirmation | Current input, template and current attachments. Diary generation has no Vault lookup tools. |
+| Write directly | The workspace server fills an editable template and waits for confirmation | No model request for drafting or saving. Existing indexing and sync settings still apply after a save. |
 | Semantic index build | Chunking and candidate index | All eligible chunks in the selected Vault to the embedding provider |
 | Semantic query / rerank | Local candidate merge and ranking cache | Query and eligible candidate text to configured retrieval services |
 | Web supplement | Original SDK MCP tool calls | Search queries; selected result URLs to search/extract services |

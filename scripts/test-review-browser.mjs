@@ -232,7 +232,15 @@ async function checkHome(page, language, sample) {
   const movie = page.locator('.recording video');
   assert.equal(await movie.evaluate(v => v.paused && !v.autoplay && v.preload === 'none'), true);
   assert.ok((await movie.getAttribute('poster')).endsWith('review-' + language + '.jpg'));
-  assert.equal(await page.locator('[data-film]').count(), 5);
+  assert.equal(await page.locator('[data-film]').count(), 6);
+  // The writing walkthrough spans the same columns as the short films above it.
+  const writing = await page.locator('#writing').boundingBox();
+  const grid = await page.locator('.short-grid').boundingBox();
+  const copy = await page.locator('.writing-copy').boundingBox();
+  const watch = await page.locator('.writing-watch').boundingBox();
+  assert.ok(Math.abs(writing.width - grid.width) < 2);
+  assert.ok(copy.x + copy.width <= watch.x + 1 || copy.y + copy.height <= watch.y + 1);
+  assert.ok(watch.x + watch.width <= writing.x + writing.width + 1);
   assert.equal(await page.locator('[data-device-time]').count(), 5);
   assert.equal(await movie.evaluate(v => v.muted), false);
   assert.equal(await page.locator('.sound-choice').count(), Number(language === 'zh'));

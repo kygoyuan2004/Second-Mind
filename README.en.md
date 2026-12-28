@@ -125,6 +125,8 @@ Choose a Vault, port (default `8787`) and administrator password. The desktop ap
 
 ## Choose a template and keep writing
 
+[Try the template editor](https://kygoyuan2004.github.io/Second-Mind/templates/). Start with one of six extra examples in Chinese, rename or reorder sections in your own language, and download the `.md` file. Open it in the template picker. Edits stay in the browser, so download your template before closing the page.
+
 The current source version has six built-in templates each for **Notes** (随心记) and **Diary** (日记). Use the template picker above the input. It remembers your choice for each mode and Vault. Choose **自己写** to start from a blank outline or edit your text without a model or **AI 整理** to request a draft.
 
 - **Personal templates** — Pick a local `.md` file for this page, or keep templates in `daily_doc/随心草稿/模板/` and `daily_doc/日记/模板/`. Existing `模板 1.md` files still work.

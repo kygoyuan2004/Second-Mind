@@ -498,7 +498,7 @@ async function main() {
     else fail(message);
   }
 
-  const expectedFiles = ['.nojekyll', 'index.html', 'en/index.html', 'download/index.html', 'en/download/index.html', 'assets/second-mind-hero.png',
+  const expectedFiles = ['.nojekyll', 'index.html', 'en/index.html', 'download/index.html', 'en/download/index.html', 'templates/index.html', 'templates/editor.js', 'templates/editor.css', 'assets/second-mind-hero.png',
     'assets/share-zh.jpg', 'assets/share-en.jpg', 'styles.css', 'site.js'];
   for (const relative of expectedFiles) {
     if (!(await isFile(path.join(SITE_OUTPUT, relative)))) fail(`dist/${relative}: expected build output is missing`);

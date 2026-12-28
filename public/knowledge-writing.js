@@ -217,6 +217,7 @@ export function presentWritingDraft(draft, elements) {
   preview.querySelector('.mini-label').textContent = draft.templateName ? `草稿预览 · ${draft.templateName}` : '草稿预览';
   prior.hidden = !append;
   prior.open = false;
+  prior.querySelector('summary').textContent = '查看原日记 · 只读';
   prior.querySelector('pre').textContent = append ? draft.content.slice(0, draft.appendOffset) : '';
   elements.draftContent.value = append ? draft.content.slice(draft.appendOffset) : draft.content || '';
   elements.draftContent.setAttribute('aria-label', append ? '编辑本次新增内容' : '编辑 Markdown 草稿');

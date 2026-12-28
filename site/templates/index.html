@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta
+      name="description"
+      content="从六份笔记与日记提纲中选一份，改好栏目和顺序，直接下载 Markdown 模板。内容留在当前浏览器。"
+    />
+    <title>选一份写作模板 · Second Mind</title>
+    <link rel="icon" href="/Second-Mind/favicon.svg" />
+    <link rel="stylesheet" href="./editor.css" />
+  </head>
+  <body>
+    <header>
+      <div class="outer jump">
+        <a href="/Second-Mind/#writing" aria-label="返回 Second Mind 官网的日记演示" class="brand"
+          ><img alt="" width="34" height="34" src="/Second-Mind/favicon.svg" />Second Mind
+          <span>自选模板</span></a
+        >
+        <div class="status">本机编辑</div>
+      </div>
+    </header>
+    <main class="outer">
+      <div class="intro">
+        <h1>做一份自己的写作模板</h1>
+        <p>选一份提纲，直接改标题和顺序。下载后，在 Second Mind 的模板菜单里打开它。</p>
+      </div>
+      <div class="layout">
+        <aside aria-label="选择起始模板">
+          <div id="kind" class="switch" role="group" aria-label="选择用途">
+            <button data-kind="笔记" aria-pressed="true">随心记</button
+            ><button data-kind="日记" aria-pressed="false">日记</button>
+          </div>
+          <div id="options" role="group" aria-label="模板列表"></div>
+          <div class="tip"><b id="sideTitle">写笔记时</b><span id="sideInfo"></span></div>
+        </aside>
+        <section class="paper" aria-label="编辑模板">
+          <div class="gridtop">
+            <label class="name"
+              ><svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h6" /></svg
+              ><input
+                id="filename"
+                aria-label="模板文件名"
+                maxlength="60"
+                size="12"
+                spellcheck="false"
+              /><span>.md</span></label
+            >
+            <div class="switch" id="view" role="group" aria-label="模板视图">
+              <button id="outline" aria-pressed="true">编辑提纲</button
+              ><button id="raw" aria-pressed="false">Markdown</button>
+            </div>
+          </div>
+          <section id="editor" aria-label="调整栏目">
+            <p id="lead">自己写时，输入的内容会放进第一栏。点标题可修改。</p>
+            <ol id="fields"></ol>
+            <button id="add" class="add">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></svg>添加栏目
+            </button>
+          </section>
+          <textarea id="source" aria-label="生成的 Markdown 原文" rows="12" readonly hidden></textarea>
+          <div class="bottom">
+            <button id="reset">恢复默认</button><button id="copy">复制原文</button
+            ><button id="download">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg
+              >下载 .md
+            </button>
+          </div>
+          <p id="feedback" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+      <section class="guide" aria-labelledby="next">
+        <h2 id="next">如何在软件里使用</h2>
+        <div>
+          <p>
+            <b>先试一次</b>　打开「<span id="mode"></span>」，点输入框上方的模板名称，再点「从本地选择
+            .md」。可以自己写，也可以让 AI 根据本次内容整理。
+          </p>
+          <p>
+            <b>长久保留</b>　把文件放到知识库下的 <code id="folder"></code>，然后点「刷新模板」。<span
+              id="extra"
+            ></span>
+          </p>
+          <p>所有修改只留在当前页面，关闭前请下载。此页不会访问你的知识库。</p>
+        </div>
+      </section>
+      <noscript>请在浏览器中开启 JavaScript 以编辑模板。</noscript>
+    </main>
+    <script src="./editor.js" defer></script>
+  </body>
+</html>

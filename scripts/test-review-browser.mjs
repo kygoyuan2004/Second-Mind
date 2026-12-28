@@ -238,6 +238,10 @@ async function checkHome(page, language, sample) {
   const grid = await page.locator('.short-grid').boundingBox();
   const copy = await page.locator('.writing-copy').boundingBox();
   const watch = await page.locator('.writing-watch').boundingBox();
+  const editor = page.locator('.writing-editor');
+  assert.equal(await editor.getAttribute('href'), '/Second-Mind/templates/');
+  const action = await editor.boundingBox();
+  assert.ok(action.y >= watch.y + watch.height - 1 && action.x + action.width <= writing.x + writing.width + 1);
   assert.ok(Math.abs(writing.width - grid.width) < 2);
   assert.ok(copy.x + copy.width <= watch.x + 1 || copy.y + copy.height <= watch.y + 1);
   assert.ok(watch.x + watch.width <= writing.x + writing.width + 1);
@@ -277,7 +281,7 @@ async function checkHome(page, language, sample) {
       return v.currentTime >= 21.19 && v.readyState >= 2 && !v.paused;
     });
     assert.equal(await paired.evaluate(v => v.duration), 55);
-    await page.locator('#writing').click();
+    await page.locator('.writing-watch').click();
     await page.waitForFunction(() => document.querySelector('.film-slot video')?.duration === 44);
     await page.locator('#short-film button').click();
     await page.waitForFunction(() => !document.querySelector('.film-slot video'));
@@ -349,6 +353,21 @@ export async function verifyReviewJourneys(browser, origin, release) {
       });
       await page.goto(home);
       await checkHome(page, language, sample);
+      if (width === 390 && language === 'zh') {
+        await page.locator('.writing-editor').click();
+        await page.waitForURL(origin + '/Second-Mind/templates/');
+        await page.locator('[data-kind="日记"]').click();
+        assert.equal(await page.locator('#options button').count(), 3);
+        await page.locator('#fields input').first().fill('今日进展');
+        const [file] = await Promise.all([
+          page.waitForEvent('download'), page.locator('#download').click(),
+        ]);
+        assert.equal(file.suggestedFilename(), '研究进度.md');
+        const template = await readFile(await file.path(), 'utf8');
+        assert.ok(template.startsWith('# {{date}} 日记\n\n## 今日进展\n\n{{content}}'));
+        await page.locator('a.brand').click();
+        await page.waitForURL(home + '#writing');
+      }
       if (width === 390) await checkInstaller(page, release);
       else await page.locator('#hero .try-now').click();
       await page.waitForURL(home + 'try/');

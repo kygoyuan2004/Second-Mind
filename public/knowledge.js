@@ -1878,8 +1878,13 @@ reloadDiary.addEventListener('click', async () => {
       manualDraft.draft = draft;
       manualDraft.content = edited;
     }
-    document.getElementById('writing-original').open = true;
-    toast('已载入最新日记，请核对后再确认追加。');
+    // Keep the refreshed status inside the modal and return focus to the
+    // original entry. The reload button is now hidden.
+    const original = document.getElementById('writing-original');
+    const summary = original.querySelector('summary');
+    summary.textContent = '已载入最新日记 · 只读 · 请核对后再确认追加';
+    original.open = true;
+    summary.focus();
   } catch (error) {
     elements.draftError.textContent = error.message;
   } finally {

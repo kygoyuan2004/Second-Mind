@@ -553,7 +553,17 @@ async function main() {
       const language = locale === 'en' ? 'en' : 'zh';
       // The mobile walkthrough and every short must have a poster, file
       // and language-specific captions, even for the on-demand dialog.
-      for (const chapter of ['device-link', 'quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-writing', 'demo-video-notes', 'full-tour']) {
+      const chapters = ['device-link', 'quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-writing', 'demo-video-notes', 'full-tour'];
+      const bundled = html.match(/<script id="film-captions" type="application\/json">([^<]+)<\/script>/);
+      const captions = JSON.parse(bundled?.[1] || '{}');
+      const expected = [...chapters, 'review'].map(name => `${name}-${language}.vtt`);
+      expected.push(language === 'zh' ? 'full-tour-en.vtt' : 'full-tour-zh.vtt');
+      if (Object.keys(captions).length !== expected.length) fail(htmlRelative + ': incorrect caption track count');
+      for (const name of expected) {
+        const file = await readFile(path.join(SITE_OUTPUT, 'assets', 'videos', name));
+        if (captions[name] !== file.toString('base64')) fail(htmlRelative + ': caption mismatch for ' + name);
+      }
+      for (const chapter of chapters) {
         const base = SITE_BASE + 'assets/videos/' + chapter;
         if (!html.includes(base + '.mp4')) fail(htmlRelative + ': missing chapter ' + chapter);
         for (const suffix of ['.mp4', '.jpg', '-' + language + '.vtt']) {

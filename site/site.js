@@ -570,6 +570,56 @@ if ('IntersectionObserver' in window && !motion.matches) {
   });
 }
 
+// Native track requests can queue behind the MP4. Use the copy generated
+// from the same VTT, with the usual file URL as a fallback.
+function readCaptions() {
+  try {
+    return JSON.parse(document.getElementById('film-captions')?.textContent || '{}');
+  } catch {
+    return {};
+  }
+}
+const captions = readCaptions();
+function prepareCaptions(source) {
+  const url = source.getAttribute('src');
+  const text = captions?.[url?.split('/').at(-1)];
+  if (!text || source.readyState === source.LOADED) return source;
+
+  // A default track may already be loading. A fresh element prevents its
+  // aborted request from being mistaken for a failure of the embedded copy.
+  const track = source.cloneNode(false);
+  track.src = 'data:text/vtt;base64,' + text;
+  track.addEventListener('error', () => {
+    const video = track.parentElement;
+    if (!video?.isConnected) return;
+    const mode = track.track.mode;
+    track.track.mode = 'disabled';
+    const fallback = source.cloneNode(false);
+    track.replaceWith(fallback);
+    // WebKit selects defaults while loading metadata. Apply the viewer's
+    // choice after that step so a language change survives the fallback.
+    const restore = () => {
+      if (!fallback.isConnected) return;
+      if (mode === 'showing') {
+        for (const other of video.textTracks) if (other !== fallback.track) other.mode = 'disabled';
+      }
+      fallback.track.mode = mode;
+    };
+    if (video.readyState) requestAnimationFrame(restore);
+    else video.addEventListener('loadedmetadata', restore, { once: true });
+  }, { once: true });
+  return track;
+}
+document.querySelectorAll('video track[src]').forEach(source => {
+  const prepared = prepareCaptions(source);
+  if (prepared !== source) {
+    const mode = source.track.mode;
+    source.track.mode = 'disabled';
+    source.replaceWith(prepared);
+    if (mode !== 'disabled') prepared.track.mode = mode;
+  }
+});
+
 // Start only on a user gesture. A hidden tab should never keep narrating.
 function playRecordingAt(video, seconds) {
   const seek = () => { video.currentTime = seconds; };
@@ -637,7 +687,7 @@ if (filmDialog && typeof filmDialog.showModal === 'function') {
       track.label = label('中文', 'English');
       track.default = english;
       track.src = link.href.replace(/\.mp4$/, '-' + track.srclang + '.vtt');
-      video.append(track);
+      video.append(prepareCaptions(track));
       video.src = link.href;
       slot.replaceChildren(video);
       filmDialog.showModal();

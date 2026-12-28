@@ -88,19 +88,36 @@ async function installRecording(assetOutput, language) {
         </div>`;
 }
 
+const MOVIES = ['quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-writing', 'demo-video-notes', 'full-tour'];
+
 // Copy a fixed list so that test footage and unrelated local files stay private.
 async function installVideos(assetOutput) {
   const folder = path.join(SCREENSHOT_SOURCE, 'videos');
   const destination = path.join(assetOutput, 'videos');
   await mkdir(destination, { recursive: true });
-  const titles = ['quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-writing', 'demo-video-notes', 'full-tour'];
-  const files = titles.flatMap(title => ['.mp4', '.jpg', '-zh.vtt', '-en.vtt'].map(ext => title + ext));
+  const files = MOVIES.flatMap(title => ['.mp4', '.jpg', '-zh.vtt', '-en.vtt'].map(ext => title + ext));
   files.push('answers-zh.md', 'answers-en.md', 'tour-cover-zh.jpg', 'tour-cover-en.jpg');
   for (const file of files) {
     const source = path.join(folder, file);
     if (!(await lstat(source)).isFile()) throw new Error('Missing recording asset ' + file);
     await copyFile(source, path.join(destination, file));
   }
+}
+
+// Let a viewer switch subtitles while a video is still buffering. Include only
+// the active page's tracks and the second language of the full tour. Original
+// VTT files stay available for native playback without JS and as a fallback.
+async function bundledCaptions(directory, language) {
+  const names = [...MOVIES, 'device-link', 'review'].map(name => `${name}-${language}.vtt`);
+  names.push(language === 'zh' ? 'full-tour-en.vtt' : 'full-tour-zh.vtt');
+  const data = {};
+  for (const name of names) {
+    const bytes = await readFile(path.join(directory, name));
+    if (!/^WEBVTT\r?\n/.test(bytes.toString('utf8'))) throw new Error('Invalid captions: ' + name);
+    data[name] = bytes.toString('base64');
+  }
+  // The fixed filenames and base64 text contain no HTML delimiters.
+  return `<script id="film-captions" type="application/json">${JSON.stringify(data)}</script>`;
 }
 
 export async function buildSite({ log = true } = {}) {
@@ -152,9 +169,10 @@ export async function buildSite({ log = true } = {}) {
     const home = path.join(directory, '..', 'index.html');
     const template = await readFile(home, 'utf8');
     const recording = await installRecording(assetOutput, language);
+    const captions = await bundledCaptions(recordings, language);
     await writeFile(home, template
       .replace('<!-- notebook -->', () => renderNotebook(language, samples))
-      .replace('<!-- recording -->', () => recording));
+      .replace('<!-- recording -->', () => recording + '\n' + captions));
     await mkdir(directory, { recursive: true });
     await writeFile(path.join(directory, 'index.html'), renderTrial(language, samples));
     await writeFile(path.join(assetOutput, samples.zipName), samples.archive);

@@ -253,11 +253,19 @@ async function checkHome(page, language, sample) {
     assert.equal(await full.evaluate(v => v.paused && !v.autoplay && v.preload === 'none'), true);
     assert.equal(await full.locator('track').count(), 2);
     assert.equal(await page.locator('.tour-chapters a').count(), 9);
+    // Activating a track should not queue a subtitle download behind a video.
+    // Browsers may have already selected the default language on page load.
+    const requests = [];
+    const watch = req => { if (req.url().endsWith('.vtt')) requests.push(req.url()); };
+    page.on('request', watch);
     await page.locator('.tour-chapters [data-tour="126"]').click();
     await page.waitForFunction(() => {
       const v = document.querySelector('#tour-video');
       return v.duration === 168 && v.currentTime >= 126 && v.readyState >= 2 && !v.paused;
     });
+    await full.evaluate(v => { for (const track of v.textTracks) track.mode = 'hidden'; });
+    await page.waitForFunction(() => Array.from(document.querySelector('#tour-video').textTracks)
+      .every(track => track.cues?.length === 44));
     await page.locator('[data-moment="144"]').click();
     await page.waitForFunction(() => document.querySelector('#tour-video').currentTime >= 144);
     assert.equal(await page.locator('.tour-list [aria-current]').getAttribute('data-moment'), '144');
@@ -283,6 +291,18 @@ async function checkHome(page, language, sample) {
     assert.equal(await paired.evaluate(v => v.duration), 55);
     await page.locator('.writing-watch').click();
     await page.waitForFunction(() => document.querySelector('.film-slot video')?.duration === 44);
+    await page.locator('.film-slot video').evaluate(v => { v.textTracks[0].mode = 'showing'; });
+    await page.waitForFunction(() => document.querySelector('.film-slot video').textTracks[0].cues?.length === 16);
+    page.off('request', watch);
+    assert.deepEqual(requests, []);
+    // A host can disallow embedded media. Trigger the native error path
+    // and check that both the separate track and the selection recover.
+    await page.locator('.film-slot track').dispatchEvent('error');
+    await page.waitForFunction(lang => {
+      const track = document.querySelector('.film-slot track');
+      return track.src.endsWith('demo-writing-' + lang + '.vtt') && track.track.mode === 'showing'
+        && track.track.cues?.length === 16;
+    }, language);
     await page.locator('#short-film button').click();
     await page.waitForFunction(() => !document.querySelector('.film-slot video'));
     await page.locator('.short-grid a').last().click();
@@ -382,6 +402,7 @@ export async function verifyReviewJourneys(browser, origin, release) {
     }
     const staticPage = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 844 } });
     await staticPage.goto(home);
+    assert.equal(await staticPage.locator('video track[src^="/Second-Mind/assets/videos/"][src$=".vtt"]').count(), 4);
     assert.equal(await staticPage.locator('.case-passage:visible').count(), 3);
     await staticPage.locator('#hero .try-now').click();
     await staticPage.waitForURL(home + 'try/');

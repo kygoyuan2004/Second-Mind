@@ -1,186 +1,206 @@
-<p align="center">
-  <a href="docs/review-workflow.md"><img src="docs/assets/share-en.jpg" width="790" alt="Ask your notes. Check the source. Can speculative decoding speed up the first token?"></a>
-</p>
+<h1 align="center"><img src="site/favicon.svg" width="28" height="28" alt=""> Second Mind</h1>
 
-<p align="center"><a href="docs/device-link.md">Pair a second device · setup guide in Chinese</a></p>
-
-<p align="center"><strong>Ask your notes a question and follow the citations back to the source.</strong></p>
+<p align="center"><strong>Ask your notes. Check the source.</strong><br><sub>Self-hosted AI for Obsidian · Claude Agent SDK</sub></p>
 
 <p align="center">
-  <a href="https://github.com/kygoyuan2004/Second-Mind/actions/workflows/ci.yml"><img alt="CI workflow status" src="https://img.shields.io/github/actions/workflow/status/kygoyuan2004/Second-Mind/ci.yml?branch=main&amp;label=CI&amp;style=flat-square"></a>
-  <a href="https://github.com/kygoyuan2004/Second-Mind/actions/workflows/pages.yml"><img alt="Pages deployment status" src="https://img.shields.io/github/actions/workflow/status/kygoyuan2004/Second-Mind/pages.yml?branch=main&amp;label=Pages&amp;style=flat-square"></a>
-  <a href="https://github.com/kygoyuan2004/Second-Mind/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/kygoyuan2004/Second-Mind?label=Release&amp;style=flat-square"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-546579?style=flat-square"></a>
-  <a href="package.json"><img alt="Node.js requirement ^22.22.0 or >=24.8.0" src="https://img.shields.io/badge/Node.js-22.22%2B%20%7C%2024.8%2B-417e38?style=flat-square"></a>
-  <a href="docs/deployment.md"><img alt="Docker images for amd64 and arm64" src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-24618e?style=flat-square"></a>
+  <a href="https://kygoyuan2004.github.io/Second-Mind/en/">Site</a>
+  · <a href="https://kygoyuan2004.github.io/Second-Mind/en/try/">Try it</a>
+  · <a href="https://kygoyuan2004.github.io/Second-Mind/assets/videos/full-tour.mp4">Tour 2:48</a>
+  · <a href="https://kygoyuan2004.github.io/Second-Mind/en/download/">Download</a>
+  · <a href="README.md">中文</a>
 </p>
 
 <p align="center">
-  <a href="README.md">中文</a> |
-  <a href="https://kygoyuan2004.github.io/Second-Mind/en/">Project site</a> |
-  <a href="#quick-start">Quick start</a> |
-  <a href="#features">Features</a> |
-  <a href="#architecture-and-boundaries">Architecture</a> |
-  <a href="#development-and-docs">Docs</a>
+  <a href="https://kygoyuan2004.github.io/Second-Mind/en/#demos">
+    <picture>
+      <source media="(max-width: 600px)" srcset="docs/assets/videos/review-en.jpg">
+      <img src="docs/assets/preview/second-mind-source.png" width="900" alt="Check a Qwen4-Max answer about the 1 ms deadline against the cited lines">
+    </picture>
+  </a>
 </p>
 
-Second Mind is a self-hosted Obsidian workspace for one administrator. The Claude Agent SDK searches and reads notes in the selected Vault. Diaries, plans and scratch notes start as drafts and reach the Vault only after you confirm.
+**“My P99 latency is 1.451 ms. Does that mean only 1% of requests miss a 1 ms deadline?”**
 
-**“Will speculative decoding speed up my first token?”** Connect a model in the app, ask the three example notes, check a citation, ask a follow-up and save the exchange with its sources. To [replay a recorded answer and export a study note](docs/review-workflow.md#english) without a key, run `npm ci` followed by `npm run demo:review` in this development branch. Published installers already support AI Q&A. The sample and export features are in development.
+No. Qwen4-Max searched 50 technical note excerpts and cited the note on percentiles. The second citation opens line 15. The 99th percentile tells us that 99% of requests took at most **1.451 ms**. To measure misses at **1 ms**, count the requests that took longer.
 
-[Full tour with Mandarin narration](docs/assets/videos/full-tour.mp4) ([English captions](docs/assets/videos/full-tour-en.vtt)) · [Watch the 45-second demo](docs/assets/videos/review-en.mp4) · [Pair a device and choose a model](docs/assets/pairing/device-link.mp4) · [Read the three sample notes](desktop/review-notes/en/) · [Choose between Pi Agent and Claude SDK](https://kygoyuan2004.github.io/Second-Mind/en/download/)
+The next question uses a sample of 1,000 requests. If 37 took longer than 1 ms, the miss rate was **37 ÷ 1,000 = 3.7%**.
 
-![A learning review distinguishes a working baseline from an unconfirmed reproduction and cites the original demo notes](docs/assets/second-mind-qa.png)
+[Check the citations and change the numbers](https://kygoyuan2004.github.io/Second-Mind/en/#demos) · [Read both answers and their sources](docs/assets/videos/answers-en.md) · [Watch the 45-second demo](https://kygoyuan2004.github.io/Second-Mind/assets/videos/review-en.mp4)
 
 ## Quick start
 
-### Desktop app
+This repository uses the **Claude Agent SDK** with **Anthropic Messages**. For a local OpenAI-compatible model or a native macOS installer, see the [Pi Agent comparison](https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/blob/main/README.en.md#comparison).
 
-Download the package for your system from [GitHub Releases](https://github.com/kygoyuan2004/Second-Mind/releases). On first launch, open a local Obsidian Vault or connect to an existing Second Mind server over HTTPS.
-
-| System | Package |
+| Goal | Where to start |
 | --- | --- |
-| Windows x64 | `.exe` installer |
-| Linux x86_64 | `.AppImage` or `.deb` for Debian / Ubuntu |
+| Try it in a browser | [Replay a recorded Q&A](https://kygoyuan2004.github.io/Second-Mind/en/try/) with [three sample notes (ZIP)](https://kygoyuan2004.github.io/Second-Mind/assets/second-mind-demo-en.zip). Click a citation, view the next turn and export the result. No account or API key required. |
+| Install a desktop release | [v0.2.1](https://github.com/kygoyuan2004/Second-Mind/releases/tag/v0.2.1) for Windows x64 (`.exe`) and Linux x86_64 (`.AppImage` or `.deb`). |
+| Use the features in the tour | [Run the latest source](#run-the-latest-source) from `main`. The tour shows a development build. Release installers can differ in device pairing, the sample Vault and review tools. |
+| Host a web workspace | [Use Docker](#docker-web) with the default host port `8787`. |
 
-The desktop app includes Node.js, Python and FFmpeg. Local and remote workspaces keep separate data and sessions. On Linux, unlock the system keyring to save desktop credentials.
+### Run the latest source
+
+Install Git and Node.js (`^22.22.0 || >=24.8.0`). Run these commands in a new directory.
+
+```sh
+git clone https://github.com/kygoyuan2004/Second-Mind.git
+cd Second-Mind
+npm ci
+npm run demo:review
+```
+
+Use the URL and temporary credentials printed in the terminal. The demo replays two turns about slow responses to long prompts, using three sample notes. It makes no model calls. Press `Ctrl+C` to remove the temporary Vault. [Walkthrough](docs/review-workflow.md#english)
+
+**To ask your own questions**, run the web app below or start the desktop app. Add a compatible model in **Settings** (配置管理), test the connection and save. Keyword search is available before you connect a model. [Model setup](docs/configuration.md)
+
+<a name="ask-your-first-question-from-source"></a>
+
+<details>
+<summary>Start a local web server with the public RAG notes</summary>
+
+After cloning and running `npm ci` as shown above, use a fresh checkout with no existing `.env` or `vault`.
+
+**1. Prepare the demo Vault.** On Linux, macOS or Git Bash, copy the three public notes into the private `vault` directory.
+
+```sh
+cp .env.example .env
+mkdir -p vault/.obsidian
+cp -R examples/demo-vault/. vault/
+```
+
+<details>
+<summary>Windows PowerShell commands</summary>
+
+```powershell
+Copy-Item .env.example .env
+New-Item -ItemType Directory -Force vault/.obsidian | Out-Null
+Copy-Item examples/demo-vault/* vault/ -Recurse
+```
+
+</details>
+
+**2. Set up login and start the server.** Edit `.env` and set `ADMIN_PASSWORD` (at least 12 characters) and `SESSION_SECRET` (at least 32 characters). The first command below generates a random session secret. The default account is `admin`. Open `http://127.0.0.1:8787` or set a different `PORT` in `.env`.
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+npm start
+```
+
+**3. Ask and verify.** Sign in, open model settings (配置管理), add a compatible model, test the connection and save. In Knowledge Q&A (知识问答), ask **“According to my RAG note, when should I use keyword search and when should I use vector search?”** Open the citation and compare it with the *Hybrid retrieval* section in `Learning/RAG.md`. Keyword retrieval works immediately. You can enable semantic indexing separately. [Model and index settings](docs/configuration.md)
+
+</details>
+
+**Desktop development** · On a system set up for Electron, run `npm run desktop:dev` after `npm ci`. Choose the sample Vault or open your own. Linux requires a functioning Chromium sandbox. If your system blocks Electron, use the local web app or Docker. [Desktop guide](desktop/README.md)
 
 <a name="docker-web"></a>
 
 ### Self-host with Docker
 
-Install Git and start Docker. Use Docker Engine with Compose v2 on Linux, or Docker Desktop with Linux containers on Windows and macOS.
+Install Git and start Docker Engine with Compose v2 on Linux, or Docker Desktop with Linux containers on macOS or Windows. From the cloned repository, run the installer for your platform.
 
-#### Linux / macOS
-
-```bash
-git clone https://github.com/kygoyuan2004/Second-Mind.git
-cd Second-Mind
+```sh
+# Linux / macOS
 ./install.sh
 ```
 
-#### Windows PowerShell
-
 ```powershell
-git clone https://github.com/kygoyuan2004/Second-Mind.git
-cd Second-Mind
+# Windows PowerShell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-The installer asks for a Vault, port and administrator password. After signing in, you can run a local keyword search. To ask a model a question, add a connection in Settings. The Docker image includes Node.js. [Configuration guide](docs/configuration.md)
-
-<details>
-<summary>Platform guides and verification</summary>
-
-[Windows 10/11](docs/quickstart-windows.md) · [macOS Intel / Apple Silicon](docs/quickstart-macos.md) · [Linux amd64 / arm64](docs/quickstart-linux.md) · [Docker deployment and backups](docs/deployment.md)
-
-Local and remote Q&A were tested on Windows 11 x64. Windows 10 x64 desktop installation awaits verification. Linux desktop packages were checked on Ubuntu and Debian. Docker installation, upgrades, backups and restores were tested on Linux amd64. The full Docker Desktop lifecycle on Windows and macOS awaits verification. [Desktop and Docker results](docs/desktop-web-release.md) · [SDK migration matrix](docs/claude-sdk-migration.md)
-
-</details>
+Choose a Vault, port (default `8787`) and administrator password. The desktop app can also connect to an existing HTTPS workspace. Linux uses the system keyring for saved desktop credentials. [Linux](docs/quickstart-linux.md) · [macOS](docs/quickstart-macos.md) · [Windows](docs/quickstart-windows.md) · [Deployment and backups](docs/deployment.md)
 
 ## Features
 
-- **Search and cite.** Use keyword, semantic or hybrid search. Open a result or an answer citation to jump to the matching passage in the original note.
-- **Normal and deep Q&A.** Second Mind does not cap the number of questions. For each question, normal mode allows up to 20 model steps in 10 minutes. Deep mode allows up to 50 steps in 30 minutes and can call up to two read-only subagents when needed. Reopen a conversation after a refresh or resume its SDK session after a restart.
-- **Review a week of learning.** The agent lists notes for the requested dates before reading them. The review distinguishes completed work, work in progress and plans, and reports gaps in coverage.
-- **Review before writing.** Diaries, plans, scratch notes and video notes start as **editable Markdown drafts**. Review the text and select plan items before confirming. The app saves the note and adds selected items to their scheduled dates. It checks for concurrent edits and keeps a recovery copy before replacing a note.
-- **Read attachments.** Qwen 3.8 Max accepts images and PDFs. Audio and video can be transcribed locally. The app can also extract video frames for the model.
-- **Switch Vaults.** Each knowledge base owns its indexes, sessions, tasks, drafts and citations. Saves go to the selected Vault.
-- **Bring your own key (BYOK).** Manage connections, the default model, reasoning effort, web search and embedding indexes in Settings, where you can also name the workspace and register Vaults. Changing the model, effort or web setting starts a new conversation.
+| Watch | How it works |
+| --- | --- |
+| Check an answer<br>[45 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/review-en.mp4) | Search by keyword, meaning or both. Open the highlighted passage, read the surrounding lines and save the exchange with its sources. |
+| Build your own review<br>[36 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-citation.mp4) | Collect a passage, mark it as a key idea, completed, in progress, planned or unsorted. Add your interpretation and next step. Export the cards before leaving. |
+| Review a week with AI<br>[27 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-review.mp4) | Choose a date range. Check which notes the model read and which tasks are still plans. |
+| Plan tomorrow<br>[31 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-draft-schedule.mp4) | Select the items you want to schedule and confirm the draft. Diaries and scratch notes can also be edited before saving. |
+| Study a video<br>[38 sec](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-video-notes.mp4) | Check a formula against a timestamped frame before saving a Markdown draft. Frame analysis requires an image-capable model. |
+
+[Nine chapters with English captions](https://kygoyuan2004.github.io/Second-Mind/en/#hero) · [20-second preview](https://kygoyuan2004.github.io/Second-Mind/assets/videos/quick-look.mp4) · [Learning reviews](docs/learning-review.md)
+
+## Ask from your phone
+
+1. **On the host**, choose a Vault, open **Connect device** (连接设备), select the network and generate an invitation. Keep the app running.
+2. **On the same trusted network**, scan the QR code or open the displayed address in a browser and enter the six-digit pairing code.
+3. **On the host**, check that the numbers match before approving. Search is read-only by default. Enable AI Q&A to let the guest choose an approved model and reasoning effort without entering an API key.
+
+An unused invitation expires after five minutes. Once approved, the connection has no session timer, idle timeout or question quota. Either side can disconnect. One guest can connect at a time. Model calls use the host’s account.
+
+[Watch both screens · 55 seconds](https://kygoyuan2004.github.io/Second-Mind/en/#devices) · [Pairing and permissions in Chinese](docs/device-link.md)
 
 <a name="actual-application-screenshots"></a>
 
 ## Screenshots
 
-These examples come from an isolated demo Vault. Open a thumbnail to inspect the tool calls from a real DeepSeek session or read a draft before it was saved.
-
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>Tool execution</strong><br>
-      <a href="docs/assets/second-mind-execution.png"><img src="docs/assets/second-mind-execution.png" alt="Search and read events in order" width="380"></a><br>
-      Follow the order in which notes were found and read.
+      <a href="docs/assets/preview/second-mind-execution.png"><img src="docs/assets/preview/second-mind-execution.png" width="420" alt="Inspect the search and reading log"></a><br>
+      Inspect the search and reading log
     </td>
     <td width="50%" valign="top">
-      <strong>Provider settings</strong><br>
-      <a href="docs/assets/second-mind-provider-config.png"><img src="docs/assets/second-mind-provider-config.png" alt="Administrator model connection settings" width="380"></a><br>
-      Check the request endpoint and test each connection.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Diary draft</strong><br>
-      <a href="docs/assets/second-mind-diary.png"><img src="docs/assets/second-mind-diary.png" alt="Markdown preview of an edited diary" width="380"></a><br>
-      Review the date and entry before saving.
-    </td>
-    <td width="50%" valign="top">
-      <strong>Plan draft</strong><br>
-      <a href="docs/assets/second-mind-plan.png"><img src="docs/assets/second-mind-plan.png" alt="Plan preview with scheduling options" width="380"></a><br>
-      Review the plan and choose items for the daily schedule.
+      <a href="docs/assets/preview/second-mind-plan.png"><img src="docs/assets/preview/second-mind-plan.png" width="420" alt="Choose two items for tomorrow"></a><br>
+      Choose two items for tomorrow
     </td>
   </tr>
 </table>
 
 <details>
-<summary>More views · Source passages · Daily schedule · Mobile layout</summary>
+<summary>See more screenshots</summary>
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>Source passage</strong><br>
-      <a href="docs/assets/second-mind-source.png"><img src="docs/assets/second-mind-source.png" alt="Highlighted evidence in an experiment note" width="380"></a><br>
-      Open a citation to see the supporting passage highlighted.
+      <a href="docs/assets/preview/second-mind-provider-config.png"><img src="docs/assets/preview/second-mind-provider-config.png" width="420" alt="Test the model connection"></a><br>
+      Test the model connection
     </td>
     <td width="50%" valign="top">
-      <strong>Daily schedule</strong><br>
-      <a href="docs/assets/second-mind-schedule.png"><img src="docs/assets/second-mind-schedule.png" alt="Two scheduled items with editable times" width="380"></a><br>
-      Adjust the start time and duration of each confirmed item.
+      <a href="docs/assets/preview/second-mind-diary.png"><img src="docs/assets/preview/second-mind-diary.png" width="420" alt="Edit a diary draft"></a><br>
+      Edit a diary draft
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/assets/preview/second-mind-schedule.png"><img src="docs/assets/preview/second-mind-schedule.png" width="420" alt="Adjust the schedule"></a><br>
+      Adjust the schedule
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/assets/preview/second-mind-qa.png"><img src="docs/assets/preview/second-mind-qa.png" width="420" alt="Inspect answer citations"></a><br>
+      Inspect answer citations
     </td>
   </tr>
 </table>
 
-<p align="center">
-  <a href="docs/assets/second-mind-mobile.png"><img src="docs/assets/second-mind-mobile.png" alt="Learning review and follow-up field on a phone" width="280"></a>
-</p>
-<p align="center">Mobile view · Read a review and ask a follow-up in one column.</p>
+<p align="center"><a href="docs/assets/preview/second-mind-mobile.png"><img src="docs/assets/preview/second-mind-mobile.png" width="295" alt="Mobile layout"></a></p>
 
 </details>
 
 ## Architecture and boundaries
 
-Local desktop mode and Docker Web share the same backend. When you connect to a remote workspace, its server handles retrieval, sessions and drafts for the selected Vault.
+- **Vaults.** One trusted administrator can register multiple Vaults. Each has its own indexes, conversations and drafts. Search and Q&A read the selected Vault. The app waits for confirmation before writing a draft.
+- **Model providers.** External providers receive your question, conversation context, submitted attachments and passages read by tools. A remote embedding service can receive all eligible chunks in the selected Vault. Web search can send search terms and URLs to the search provider.
+- **Limits.** There is no question quota. A single normal question can use up to 20 model steps and 10 minutes. Deep mode allows up to 50 steps and 30 minutes, with up to two read-only subagents. Provider billing and rate limits still apply.
 
-[![Second Mind workflow. Read-only tools search the selected Vault. The server forwards model requests. An administrator reviews drafts outside the Vault before the app validates and saves them.](docs/assets/second-mind-workflow.svg)](docs/assets/second-mind-workflow.svg)
-
-### Runtime and privacy
-
-- **Runtime.** The app pins `@anthropic-ai/claude-agent-sdk@0.3.247`. Generation requires Anthropic Messages. Migrate older OpenAI Chat Completions connections in Settings. [Configuration guide](docs/configuration.md)
-- **Verified providers.** Bailian, DeepSeek, Kimi and a custom connection each returned two consecutive answers through the SDK on demo notes. The custom test used DeepSeek’s official Messages endpoint. Check other compatible endpoints individually. [Release verification](docs/desktop-web-release.md)
-
-> [!IMPORTANT]
-> **Credentials and state.** Each task keeps its model connection. The server attaches the real key only to HTTPS requests to that endpoint. The browser can read whether a key is configured. The SDK subprocess receives a temporary local token and uses private per-Vault state outside the Vault. Host `~/.claude` settings are never loaded.
->
-> **Data sent to services.** External models receive questions, conversation context, submitted attachments and passages returned by tools. Building a remote embedding index can send every eligible chunk in the selected Vault. When enabled, web search may send queries and URLs to the search service. Personal learning reviews skip web search. [Data flow](docs/data-flow.md) · [Security boundaries](docs/security.md)
+The Claude Agent SDK uses private per-Vault state. Its subprocess receives a temporary local token. The server holds the provider key. The host’s `~/.claude` settings stay separate. [Data flow](docs/data-flow.md) · [Security](docs/security.md)
 
 <details>
-<summary>Upgrading from Pi</summary>
+<summary>Runtime, verified connections and upgrades</summary>
 
-The [v0.2.1 source archive](https://github.com/kygoyuan2004/Second-Mind/tree/v0.2.1/archive/pi) preserves the previous Pi executor, tests and documentation. Upgrades keep original conversations, drafts and state files. The SDK creates its new state in a separate directory. [Migration notes](docs/claude-sdk-migration.md)
+The app pins `@anthropic-ai/claude-agent-sdk@0.3.247`. Two-turn Q&A was verified on demo notes with Bailian, DeepSeek, Kimi and a custom DeepSeek Messages endpoint. Check other endpoints individually. Changing the model, effort or web setting in the host workspace starts a new conversation.
+
+The [v0.2.1 archive](https://github.com/kygoyuan2004/Second-Mind/tree/v0.2.1/archive/pi) preserves the old executor. Upgrading keeps prior conversations, drafts and state. The SDK creates its own state. [Migration guide](docs/claude-sdk-migration.md) · [Platform test results](docs/desktop-web-release.md)
+
+[![Selected Vault, read-only tools, model requests and draft approval](docs/assets/second-mind-workflow.svg)](docs/assets/second-mind-workflow.svg)
 
 </details>
 
 <a name="development"></a>
 
 ## Development and docs
-
-Source development requires Node.js `^22.22.0 || >=24.8.0`. Use Docker to check the audio and video runtime.
-
-```bash
-npm ci
-npm run check
-npm test
-npm run site:check
-```
 
 | Document | What it covers |
 | --- | --- |
@@ -192,8 +212,13 @@ npm run site:check
 | [Deployment and rollback](docs/deployment.md) | Install and update Docker instances, back up the Vault and state, and restore them separately. |
 | [Vault synchronization](docs/sync.md) | Set up an independent sync process or Obsidian Headless, handle write conflicts and manage backups. |
 
----
+Run checks in the repository after `npm ci`.
 
-Second Mind serves one trusted administrator. Note reads and writes stay within the selected Vault.
+```sh
+npm run verify
+npm run site:check
+```
 
-[Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+[![Tests](https://github.com/kygoyuan2004/Second-Mind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kygoyuan2004/Second-Mind/actions/workflows/ci.yml) [![Pages](https://github.com/kygoyuan2004/Second-Mind/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/kygoyuan2004/Second-Mind/actions/workflows/pages.yml)
+
+[Releases](https://github.com/kygoyuan2004/Second-Mind/releases) · [Contributing](CONTRIBUTING.md) · [Report a security issue](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)

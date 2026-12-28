@@ -1,184 +1,206 @@
-<p align="center">
-  <a href="docs/review-workflow.md"><img src="docs/assets/share-zh.jpg" width="790" alt="问自己的笔记，点开看原文。示例问题是投机解码能否缩短首字等待。"></a>
-</p>
+<h1 align="center"><img src="site/favicon.svg" width="28" height="28" alt=""> Second Mind</h1>
 
-<p align="center"><a href="docs/device-link.md">在手机或另一台电脑上使用 · 设备配对指南</a></p>
-
-<p align="center"><strong>在自己的笔记里提问，沿着引文核对原文。</strong></p>
+<p align="center"><strong>问自己的笔记，答案有出处。</strong><br><sub>自托管的 Obsidian AI 工作台 · Claude Agent SDK</sub></p>
 
 <p align="center">
-  <a href="https://github.com/kygoyuan2004/Second-Mind/actions/workflows/ci.yml"><img alt="CI 工作流状态" src="https://img.shields.io/github/actions/workflow/status/kygoyuan2004/Second-Mind/ci.yml?branch=main&amp;label=CI&amp;style=flat-square"></a>
-  <a href="https://github.com/kygoyuan2004/Second-Mind/actions/workflows/pages.yml"><img alt="Pages 部署状态" src="https://img.shields.io/github/actions/workflow/status/kygoyuan2004/Second-Mind/pages.yml?branch=main&amp;label=Pages&amp;style=flat-square"></a>
-  <a href="https://github.com/kygoyuan2004/Second-Mind/releases"><img alt="最新发行版" src="https://img.shields.io/github/v/release/kygoyuan2004/Second-Mind?label=Release&amp;style=flat-square"></a>
-  <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/License-MIT-546579?style=flat-square"></a>
-  <a href="package.json"><img alt="Node.js 版本要求 ^22.22.0 或 >=24.8.0" src="https://img.shields.io/badge/Node.js-22.22%2B%20%7C%2024.8%2B-417e38?style=flat-square"></a>
-  <a href="docs/deployment.md"><img alt="Docker 镜像支持 amd64 和 arm64" src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-24618e?style=flat-square"></a>
+  <a href="https://kygoyuan2004.github.io/Second-Mind/">官网</a>
+  · <a href="https://kygoyuan2004.github.io/Second-Mind/try/">在线体验</a>
+  · <a href="https://kygoyuan2004.github.io/Second-Mind/assets/videos/full-tour.mp4">演示 2:48</a>
+  · <a href="https://kygoyuan2004.github.io/Second-Mind/download/">下载</a>
+  · <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
-  <a href="README.en.md">English</a> |
-  <a href="https://kygoyuan2004.github.io/Second-Mind/">项目展示</a> |
-  <a href="#快速开始">快速开始</a> |
-  <a href="#核心能力">核心能力</a> |
-  <a href="#架构与边界">架构与边界</a> |
-  <a href="#开发与文档">文档</a>
+  <a href="https://kygoyuan2004.github.io/Second-Mind/#demos">
+    <picture>
+      <source media="(max-width: 600px)" srcset="docs/assets/videos/review-zh.jpg">
+      <img src="docs/assets/preview/second-mind-source.png" width="900" alt="核对 Qwen4-Max 回答里关于 1 毫秒超时率的引文">
+    </picture>
+  </a>
 </p>
 
-Second Mind 是面向单管理员的自托管 Obsidian 工作台。Claude Agent SDK 在所选知识库中检索和读取笔记。日记、计划和随心记先生成草稿，经你确认后才写回 Vault。
+**「P99 是 1.451 毫秒，能说只有 1% 的请求超过 1 毫秒吗？」**
 
-**“让 AI 总结长文时，等第一个字特别慢。开投机解码有用吗？”** 在工作台连接模型，向[三篇示例笔记](desktop/review-notes/zh/)提问，点开引文，追问，再把问答和出处一起保存。也可以在本开发分支执行 `npm ci` 和 `npm run demo:review`，[回放实测问答、核对引文并导出学习卡片](docs/review-workflow.md)。回放无需密钥。公开安装包已有 AI 问答，暂未包含这套示例、保存问答和卡片导出。
+不能。Qwen4-Max 在 50 篇技术笔记摘录中找到了《P50、P95 与 P99》。点开第 9 行和第 15 行，就能核对这两个条件。99% 的请求用时不超过 **1.451 毫秒**，而超过 **1 毫秒** 的请求有多少，要从样本里数。
 
-[2 分 48 秒完整演示](docs/assets/videos/full-tour.mp4) · [20 秒手机演示](docs/assets/videos/quick-look.mp4) · [45 秒普通话问答版](docs/assets/videos/review-zh.mp4) · [设备连接与模型切换](docs/device-link.md) · [读三篇示例](desktop/review-notes/zh/) · [选择 Pi Agent 或 Claude SDK 安装包](https://kygoyuan2004.github.io/Second-Mind/download/)
+接着问「1,000 次请求里，有 37 次超时呢？」超时率就是 **37 ÷ 1,000 = 3.7%**。
 
-![真实问答示例，学习回顾区分已完成的基线和待确认的复现，并附上笔记来源](docs/assets/second-mind-qa.png)
+[核对引文并试算](https://kygoyuan2004.github.io/Second-Mind/#demos) · [看两轮问答](docs/assets/videos/answers-zh.md) · [45 秒实录](https://kygoyuan2004.github.io/Second-Mind/assets/videos/review-zh.mp4)
+
+<a name="安装"></a>
 
 ## 快速开始
 
-### 方式一：桌面客户端（开箱即用）
+这个仓库使用 **Claude Agent SDK**，问答需要兼容 **Anthropic Messages** 的模型。想接入本机的 OpenAI 兼容服务，或安装 macOS 客户端，可以看[两个版本的区别](https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/blob/main/README.md#comparison)。
 
-从 [GitHub Releases](https://github.com/kygoyuan2004/Second-Mind/releases) 下载对应的安装包。首次打开时，选择本机 Obsidian Vault，或连接已有的 Second Mind HTTPS 服务器。
-
-| 系统 | 下载文件 |
+| 想先做什么 | 从这里开始 |
 | --- | --- |
-| Windows x64 | `.exe` 安装程序 |
-| Linux x86_64 | `.AppImage`，或适用于 Debian / Ubuntu 的 `.deb` 包 |
+| 在浏览器里试一下 | [体验问答回放](https://kygoyuan2004.github.io/Second-Mind/try/)。用[三篇示例笔记](desktop/review-notes/zh/)点开引文、看追问、导出结果。无需账号和密钥。 |
+| 下载桌面版 | [v0.2.1](https://github.com/kygoyuan2004/Second-Mind/releases/tag/v0.2.1) 提供 Windows x64 的 `.exe`，以及 Linux x86_64 的 `.AppImage` 和 `.deb`。 |
+| 使用片中的新功能 | 演示录自开发版，已发布的安装包有所不同。要体验设备配对、示例库和摘录回顾，请[从源码运行新版](#从源码运行新版)。 |
+| 自己部署服务 | [用 Docker 启动网页版](#docker-网页版)，主机端口默认为 `8787`。 |
 
-桌面版自带 Node.js、Python 和 FFmpeg。本机与远程工作区各自保存数据和会话。Linux 保存桌面凭据需要已解锁的系统密钥环。
+### 从源码运行新版
+
+先安装 Git 和 Node.js（22.x 从 22.22.0 起，或 24.8.0 及以上），在新目录中执行下面的命令。
+
+```sh
+git clone https://github.com/kygoyuan2004/Second-Mind.git
+cd Second-Mind
+npm ci
+npm run demo:review
+```
+
+打开终端显示的本机地址，用临时账号和密码登录。试着点开「等第一个字特别慢，开投机解码有用吗？」这轮回答的引用。示例只回放实录，不调用模型。按 `Ctrl+C` 停止并清理临时库。[示例操作](docs/review-workflow.md)
+
+**要自己提问**，请按下方说明启动本机 Web 服务或桌面应用，在「配置管理」添加模型连接，测试后保存。关键词检索无需连接模型。[配置指南](docs/configuration.md)
+
+<a name="从源码问第一个问题"></a>
+
+<details>
+<summary>用公开 RAG 笔记启动本地 Web 服务</summary>
+
+使用全新的项目目录，先按上面的步骤克隆并执行 `npm ci`。以下命令用于尚无 `.env` 和 `vault` 的新副本。
+
+**1. 准备演示库。** 在 Linux、macOS 或 Git Bash 中执行以下命令，把三篇公开笔记放入独立的 `vault`。
+
+```sh
+cp .env.example .env
+mkdir -p vault/.obsidian
+cp -R examples/demo-vault/. vault/
+```
+
+<details>
+<summary>Windows PowerShell 命令</summary>
+
+```powershell
+Copy-Item .env.example .env
+New-Item -ItemType Directory -Force vault/.obsidian | Out-Null
+Copy-Item examples/demo-vault/* vault/ -Recurse
+```
+
+</details>
+
+**2. 配置登录并启动。** 在 `.env` 填入自己的 `ADMIN_PASSWORD`（至少 12 个字符）和 `SESSION_SECRET`（至少 32 个字符）。下面第一行可生成随机会话密钥。默认账号是 `admin`，网址是 `http://127.0.0.1:8787`，端口可在 `.env` 中调整。
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+npm start
+```
+
+**3. 提问并核对。** 登录，打开「配置管理」，添加兼容的模型，检查连接并保存。回到「知识问答」，试问 **“根据 RAG 笔记，什么时候用关键词检索，什么时候用向量检索？”** 点开引用，对照 `Learning/RAG.md` 的 `Hybrid retrieval` 段落。关键词检索开箱可用，语义索引可按需单独启用。[模型与索引配置](docs/configuration.md)
+
+</details>
+
+**桌面开发**　在支持 Electron 的系统上，执行 `npm ci` 后运行 `npm run desktop:dev`。首次打开时选「创建示例库并进入」，也可以打开自己的 Obsidian 库。Linux 需要可用的 Chromium 沙箱。如果系统拦截启动，请使用本机 Web 服务或 Docker。[桌面端说明](desktop/README.md)
 
 <a name="docker-网页版"></a>
 
-### 方式二：Docker 网页版（自托管部署）
+### 用 Docker 部署网页版
 
-先安装 Git 并启动 Docker。Linux 使用 Docker Engine 和 Compose v2，Windows 和 macOS 使用 Docker Desktop 的 Linux 容器。
+先安装 Git。Linux 启动 Docker Engine 和 Compose v2，macOS 与 Windows 启动使用 Linux 容器的 Docker Desktop。克隆上面的仓库后，在项目目录执行对应命令，无需安装 Node.js。
 
-#### Linux / macOS
-
-```bash
-git clone https://github.com/kygoyuan2004/Second-Mind.git
-cd Second-Mind
+```sh
+# Linux / macOS
 ./install.sh
 ```
 
-#### Windows PowerShell
-
 ```powershell
-git clone https://github.com/kygoyuan2004/Second-Mind.git
-cd Second-Mind
+# Windows PowerShell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-按提示选择 Vault、端口和管理员密码。登录后即可进行本地关键词检索。要开始问答，在「配置管理」中添加模型连接。Docker 部署所需的 Node.js 已包含在镜像中。[配置指南](docs/configuration.md)
-
-<details>
-<summary>各平台安装指南与实测范围</summary>
-
-[Windows 10/11](docs/quickstart-windows.md) · [macOS Intel / Apple Silicon](docs/quickstart-macos.md) · [Linux amd64 / arm64](docs/quickstart-linux.md) · [Docker 部署与备份](docs/deployment.md)
-
-Windows 11 x64 已实测本地与远程问答，Windows 10 x64 桌面安装待实测。Linux 桌面包已在 Ubuntu 和 Debian 环境中分别验收。Docker 安装、升级、备份与恢复已在 Linux amd64 实测，Windows 与 macOS 上的 Docker Desktop 完整安装和升级流程待实测。[桌面与 Docker 验收记录](docs/desktop-web-release.md) · [SDK 迁移验收矩阵](docs/claude-sdk-migration.md)
-
-</details>
+按提示选择知识库、端口（默认 `8787`）和管理员密码。桌面端也可连接已部署的 HTTPS 工作区。Linux 保存桌面凭据时需要解锁系统密钥环。[Linux](docs/quickstart-linux.md) · [macOS](docs/quickstart-macos.md) · [Windows](docs/quickstart-windows.md) · [部署与备份](docs/deployment.md)
 
 <a name="可以做什么"></a>
 
 ## 核心能力
 
-- **检索与原文定位**　用关键词、语义或混合检索找到笔记，点击搜索结果或回答引用即可定位到原文段落。
-- **普通与深度问答**　Second Mind 对提问次数不设上限。处理单个问题时，普通模式最多执行 20 轮模型推理、用时 10 分钟，深度模式最多执行 50 轮、用时 30 分钟，必要时可调用最多两个只读子 Agent。刷新后可从历史记录重开对话，重启后可续接 SDK 会话。
-- **回顾学习**　按指定日期先列出候选笔记，再读原文。回顾区分已完成、进行中和计划，并说明哪些材料尚未覆盖。
-- **草稿确认写入**　日记、计划、随心记和视频笔记先生成 **Markdown 草稿**。可编辑正文、勾选计划事项，确认后才写入 Vault 并将选中事项加入对应日期的安排。保存时检查并发修改，覆盖已有笔记前保留恢复副本。
-- **多模态附件**　Qwen 3.8 Max 支持图片和 PDF。音视频可在本地转写，视频还可提取关键帧供模型分析。
-- **多知识库**　每个 Vault 独立保存索引、会话、任务、草稿和引用，写入目标随当前知识库切换。
-- **自带密钥（BYOK）**　在配置页管理连接、默认模型、思考等级、联网搜索和 Embedding 索引，也可修改工作台名称、注册知识库。更换模型、思考等级或联网设置时，界面会开启新对话。
+| 场景与实录 | 在工作台里怎么做 |
+| --- | --- |
+| 核对 AI 回答<br>[45 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/review-zh.mp4) | 用关键词、语义或混合检索找到笔记。点开引用，读高亮行的上下文，再把问答和出处一起保存。 |
+| 自己整理「我的回顾」<br>[36 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-citation.mp4) | 摘下有用的原句，标成学习要点、已完成、进行中、仅计划或待归类，补上自己的理解和下一步。离开前导出卡片。 |
+| 让 AI 回顾一周<br>[27 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-review.mp4) | 选择日期范围，检查 AI 实际读过哪些材料。核对已完成的工作和还在计划中的事项。 |
+| 安排明天<br>[31 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-draft-schedule.mp4) | 从计划草稿里勾选要做的事，确认后写入笔记和对应日期的安排。日记、随心记也能先改再存。 |
+| 整理视频<br>[38 秒](https://kygoyuan2004.github.io/Second-Mind/assets/videos/demo-video-notes.mp4) | 对照时间点和关键画面，检查 AI 写下的公式，再保存 Markdown 草稿。分析画面需要支持图片输入的模型。 |
+
+[完整导览 · 9 章普通话旁白](https://kygoyuan2004.github.io/Second-Mind/assets/videos/full-tour.mp4) · [20 秒短片](https://kygoyuan2004.github.io/Second-Mind/assets/videos/quick-look.mp4) · [学习回顾说明](docs/learning-review.md)
+
+## 笔记在电脑上，手机接着问
+
+1. **主机**　在选中的知识库点「连接设备」，确认共享范围，生成配对码，保持应用运行。
+2. **手机或另一台电脑**　在同一个可信局域网里扫码，或在浏览器打开主机给出的完整地址，输入六位配对码。
+3. **主机确认**　核对两边的数字后允许连接。默认只读搜索，勾选「同时允许 AI 问答」后，对方可选获准的模型和思考强度，无需填写密钥。
+
+邀请在 5 分钟内有效。连接获批后，Second Mind 不设总时长、空闲时限或提问次数上限，任一端都可以断开。一次只连一台设备，模型用量计入主机配置的服务。
+
+[看 55 秒双端演示](https://kygoyuan2004.github.io/Second-Mind/#devices) · [配对、授权与断开](docs/device-link.md)
 
 ## 实际使用截图
-
-以下界面来自独立演示库。点击缩略图可查看原图，核对真实 DeepSeek 问答的工具记录，或查看草稿保存前的内容。
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>执行过程</strong><br>
-      <a href="docs/assets/second-mind-execution.png"><img src="docs/assets/second-mind-execution.png" alt="搜索和读取笔记的工具记录" width="380"></a><br>
-      展开问答记录，查看搜索和读取笔记的顺序。
+      <a href="docs/assets/preview/second-mind-execution.png"><img src="docs/assets/preview/second-mind-execution.png" width="420" alt="展开检索与阅读记录"></a><br>
+      展开检索与阅读记录
     </td>
     <td width="50%" valign="top">
-      <strong>配置管理</strong><br>
-      <a href="docs/assets/second-mind-provider-config.png"><img src="docs/assets/second-mind-provider-config.png" alt="管理员配置模型连接" width="380"></a><br>
-      核对实际请求地址，逐个检查模型连接。
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>日记草稿</strong><br>
-      <a href="docs/assets/second-mind-diary.png"><img src="docs/assets/second-mind-diary.png" alt="日记的 Markdown 预览" width="380"></a><br>
-      核对日期和正文，再决定是否保存。
-    </td>
-    <td width="50%" valign="top">
-      <strong>计划草稿</strong><br>
-      <a href="docs/assets/second-mind-plan.png"><img src="docs/assets/second-mind-plan.png" alt="计划预览和日程选项" width="380"></a><br>
-      检查计划正文，选择要加入每日安排的事项。
+      <a href="docs/assets/preview/second-mind-plan.png"><img src="docs/assets/preview/second-mind-plan.png" width="420" alt="勾选明天要做的两项计划"></a><br>
+      勾选明天要做的两项计划
     </td>
   </tr>
 </table>
 
 <details>
-<summary>展开查看更多界面 · 原文段落定位 · 每日安排 · 移动端适配</summary>
+<summary>查看更多界面</summary>
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>原文段落定位</strong><br>
-      <a href="docs/assets/second-mind-source.png"><img src="docs/assets/second-mind-source.png" alt="原文预览中高亮的实验记录段落" width="380"></a><br>
-      点开回答引用，直接核对高亮的证据段落。
+      <a href="docs/assets/preview/second-mind-provider-config.png"><img src="docs/assets/preview/second-mind-provider-config.png" width="420" alt="检查模型连接"></a><br>
+      检查模型连接
     </td>
     <td width="50%" valign="top">
-      <strong>每日安排</strong><br>
-      <a href="docs/assets/second-mind-schedule.png"><img src="docs/assets/second-mind-schedule.png" alt="同一天的两项日程及可编辑的时间" width="380"></a><br>
-      两项已确认的计划可分别调整开始时间和时长。
+      <a href="docs/assets/preview/second-mind-diary.png"><img src="docs/assets/preview/second-mind-diary.png" width="420" alt="修改日记草稿"></a><br>
+      修改日记草稿
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/assets/preview/second-mind-schedule.png"><img src="docs/assets/preview/second-mind-schedule.png" width="420" alt="调整每日安排"></a><br>
+      调整每日安排
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/assets/preview/second-mind-qa.png"><img src="docs/assets/preview/second-mind-qa.png" width="420" alt="检查回答里的引文"></a><br>
+      检查回答里的引文
     </td>
   </tr>
 </table>
 
-<p align="center">
-  <a href="docs/assets/second-mind-mobile.png"><img src="docs/assets/second-mind-mobile.png" alt="手机单栏布局中的学习回顾与追问入口" width="280"></a>
-</p>
-<p align="center">移动端 · 在单栏视图中阅读回顾并继续追问。</p>
+<p align="center"><a href="docs/assets/preview/second-mind-mobile.png"><img src="docs/assets/preview/second-mind-mobile.png" width="295" alt="手机问答布局"></a></p>
 
 </details>
 
 ## 架构与边界
 
-桌面本机模式与 Docker 网页版共用同一套后端。连接远程工作区时，所选 Vault 的检索、会话和草稿均由远程服务处理。
+- **知识库**　面向一位可信管理员。每个库有独立的索引、会话和草稿。检索和问答只读当前选中的库，草稿经你确认才写入笔记。
+- **模型服务**　使用外部模型时，问题、对话上下文、提交的附件和工具读取的笔记片段会发给模型服务。远程向量服务可能接收当前库中所有符合条件的笔记片段。启用联网搜索后，搜索服务可能收到查询词和网址。
+- **单次任务**　提问总次数不限。普通模式每次最多执行 20 轮模型推理、用时 10 分钟，深度模式每次最多 50 轮、用时 30 分钟，可调用两个只读子任务。模型服务商的计费和限流规则仍然适用。
 
-[![Second Mind 工作流。只读工具检索所选 Vault，模型请求由服务端转发。库外草稿由管理员确认，应用校验后写回同一 Vault。](docs/assets/second-mind-workflow.svg)](docs/assets/second-mind-workflow.svg)
-
-### 模型与数据边界
-
-- **运行时**　固定使用 `@anthropic-ai/claude-agent-sdk@0.3.247`。生成模型须支持 Anthropic Messages。旧 OpenAI Chat Completions 配置可在管理页迁移。[配置指南](docs/configuration.md)
-- **实测连接**　百炼、DeepSeek、Kimi 及自定义连接均已在演示库完成连续两轮真实 SDK 问答。自定义项测试的是 DeepSeek 官方 Messages 端点，其他兼容端点需单独检查。[验收记录](docs/desktop-web-release.md)
-
-> [!IMPORTANT]
-> **凭据与状态**　服务端为每个任务固定模型连接，只在发往已配置端点的 HTTPS 请求上附加真实 Key。浏览器读取配置时只看到密钥是否已设置，SDK 子进程只拿到临时本地令牌。每个库的 SDK 状态保存在 Vault 外的私有目录，宿主机的 `~/.claude` 配置不会被加载。
->
-> **数据出站**　外部模型会收到问题、会话上下文、提交的附件和工具读到的笔记片段。构建远程 Embedding 索引可能发送所选库中所有符合索引条件的笔记片段。启用联网搜索后，查询词和待提取的网址可能发往搜索服务。个人学习回顾跳过联网搜索。[数据流](docs/data-flow.md) · [安全边界](docs/security.md)
+Claude Agent SDK 按知识库保存独立状态。模型密钥保留在服务端，SDK 子进程只拿到临时本地令牌，应用不会加载宿主机的 `~/.claude` 配置。[数据流](docs/data-flow.md) · [安全边界](docs/security.md)
 
 <details>
-<summary>从旧版 Pi 升级</summary>
+<summary>运行时、连接实测与旧版升级</summary>
 
-旧 Pi 执行器、测试和文档保存在 [v0.2.1 源码归档](https://github.com/kygoyuan2004/Second-Mind/tree/v0.2.1/archive/pi)。升级保留原会话、草稿和状态文件，SDK 在独立目录中建立新状态。[迁移说明](docs/claude-sdk-migration.md)
+当前固定使用 `@anthropic-ai/claude-agent-sdk@0.3.247`。百炼、DeepSeek、Kimi 及自定义的 DeepSeek Messages 端点均在演示库完成连续两轮问答。其他兼容端点需单独测试。主机工作台更换模型、思考等级或联网设置会开启新对话。
+
+旧执行器保存在 [v0.2.1 源码归档](https://github.com/kygoyuan2004/Second-Mind/tree/v0.2.1/archive/pi)。升级保留原会话、草稿和状态文件，SDK 在独立目录建立新状态。[迁移说明](docs/claude-sdk-migration.md) · [各平台实测范围](docs/desktop-web-release.md)
+
+[![检索当前库、调用模型、确认草稿再写入的完整流程](docs/assets/second-mind-workflow.svg)](docs/assets/second-mind-workflow.svg)
 
 </details>
 
 ## 开发与文档
-
-从源码开发时，Node.js 版本需满足 `^22.22.0 || >=24.8.0`。可使用 Docker 验证音视频所需的运行环境。
-
-```bash
-npm ci
-npm run check
-npm test
-npm run site:check
-```
 
 | 文档 | 内容简介 |
 | --- | --- |
@@ -190,8 +212,13 @@ npm run site:check
 | [部署与回滚](docs/deployment.md) | 安装和更新 Docker 实例，备份状态与 Vault，并在独立目录中恢复。 |
 | [知识库同步](docs/sync.md) | 配置独立同步进程或 Obsidian Headless，处理写入冲突和备份。 |
 
----
+在项目目录执行 `npm ci` 后运行检查。
 
-Second Mind 面向一位可信管理员，笔记的读取和写入都限定在当前选中的知识库内。
+```sh
+npm run verify
+npm run site:check
+```
 
-[贡献指南](CONTRIBUTING.md) · [安全问题反馈](SECURITY.md) · [更新日志](CHANGELOG.md) · [MIT License](LICENSE)
+[![持续集成](https://github.com/kygoyuan2004/Second-Mind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kygoyuan2004/Second-Mind/actions/workflows/ci.yml) [![Pages](https://github.com/kygoyuan2004/Second-Mind/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/kygoyuan2004/Second-Mind/actions/workflows/pages.yml)
+
+[发行记录](https://github.com/kygoyuan2004/Second-Mind/releases) · [贡献指南](CONTRIBUTING.md) · [安全问题反馈](SECURITY.md) · [更新日志](CHANGELOG.md) · [MIT](LICENSE)

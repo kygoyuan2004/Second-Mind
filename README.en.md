@@ -134,9 +134,13 @@ The desktop workspace has six built-in templates each for **Notes** (随心记) 
 
 ## Find words inside a screenshot
 
-If you remember just a few words, type them in **搜原文** and select **按线索找图**. Check up to six images against the originals on the host. Paired search also shows matching text and line numbers. The agent can try related words and reopen a note to verify a passage.
+[Try searching two sample slides](https://kygoyuan2004.github.io/Second-Mind/en/#image-search) · [Watch a 24-second desktop recording](https://kygoyuan2004.github.io/Second-Mind/assets/videos/slide-search.mp4)
+
+If you remember just a few words, type them in **搜原文** and select **按线索找图**. With no model connected, type the question in the main input first and select **搜原文** in the lower right. Check up to six images against the originals on the host. Paired search also shows matching text and line numbers. The agent can try related words and reopen a note to verify a passage.
 
 Search for the slide title in **搜原文** and open the image hit to check the original, note and line. The host indexes text in local Markdown and Obsidian embeds with an offline OCR worker. The first scan takes time. Expand **图片文字** for progress. The assistant can cite matching excerpts. If you remember the note but not the words in a slide, ask it to compare adjacent images in that note. Local suggestions appear separately from citations. To analyze a diagram, open the image on the desktop, choose **加入提问** and send the attachment to an image-capable model. External AI providers may receive these excerpts when you ask a question. Check technical symbols, diagrams and handwriting against the image. [Coverage, cache and privacy](docs/image-search.md)
+
+If several slides show similar numbers, ask the agent to list the subject, conditions, value and source for each. Open the cited slides and compare the units. A model can find both images and still mix up their values.
 
 ## Keep writing on your phone
 

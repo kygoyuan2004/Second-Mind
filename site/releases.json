@@ -21,96 +21,96 @@
     {
       "id": "claude",
       "name": "Claude SDK",
-      "version": "0.4.0",
+      "version": "0.5.1",
       "repo": "https://github.com/kygoyuan2004/Second-Mind",
-      "release": "https://github.com/kygoyuan2004/Second-Mind/releases/tag/v0.4.0",
-      "checksums": "https://github.com/kygoyuan2004/Second-Mind/releases/download/v0.4.0/SHA256SUMS.txt",
-      "image": "ghcr.io/kygoyuan2004/second-mind:v0.4.0",
+      "release": "https://github.com/kygoyuan2004/Second-Mind/releases/tag/v0.5.1",
+      "checksums": "https://github.com/kygoyuan2004/Second-Mind/releases/download/v0.5.1/SHA256SUMS.txt",
+      "image": "ghcr.io/kygoyuan2004/second-mind:v0.5.1",
       "port": 8787,
       "assets": [
         {
           "os": "windows",
           "arch": "x64",
           "format": ".exe",
-          "name": "SecondMind-0.4.0-windows-x64-setup.exe",
-          "url": "https://github.com/kygoyuan2004/Second-Mind/releases/download/v0.4.0/SecondMind-0.4.0-windows-x64-setup.exe",
-          "sha256": "3a8c1a1af76071222fae841a977c26cf9f38e7328fbdfbc8b5bb2fff3fb92051",
-          "bytes": 387031895
+          "name": "SecondMind-0.5.1-windows-x64-setup.exe",
+          "url": "https://github.com/kygoyuan2004/Second-Mind/releases/download/v0.5.1/SecondMind-0.5.1-windows-x64-setup.exe",
+          "sha256": "78ad395978d0acc5b771d40cb0f3ca68b6833c5ac1d0c04f765034854368608f",
+          "bytes": 396139528
         },
         {
           "os": "linux",
           "arch": "x64",
           "format": ".AppImage",
-          "name": "SecondMind-0.4.0-linux-x86_64.AppImage",
-          "url": "https://github.com/kygoyuan2004/Second-Mind/releases/download/v0.4.0/SecondMind-0.4.0-linux-x86_64.AppImage",
-          "sha256": "5e303c9bc0c3405436a7ea1b893547aa79d060d15a30535955d4b8bd433272bc",
-          "bytes": 662572714
+          "name": "SecondMind-0.5.1-linux-x86_64.AppImage",
+          "url": "https://github.com/kygoyuan2004/Second-Mind/releases/download/v0.5.1/SecondMind-0.5.1-linux-x86_64.AppImage",
+          "sha256": "e5aaf144ede50a19192c368e93457fb63fd1e5c354f64dc0a0445e6265c24712",
+          "bytes": 673659755
         },
         {
           "os": "linux",
           "arch": "amd64",
           "format": ".deb",
-          "name": "SecondMind-0.4.0-linux-amd64.deb",
-          "url": "https://github.com/kygoyuan2004/Second-Mind/releases/download/v0.4.0/SecondMind-0.4.0-linux-amd64.deb",
-          "sha256": "dd11576d99ba3f68c0ccc0f1d142831335057394346a88ec54c5b13159abdcc9",
-          "bytes": 510077416
+          "name": "SecondMind-0.5.1-linux-amd64.deb",
+          "url": "https://github.com/kygoyuan2004/Second-Mind/releases/download/v0.5.1/SecondMind-0.5.1-linux-amd64.deb",
+          "sha256": "8cb93364f002d07636b510b88dfb9a7ad51d9f4ff6f3d302c608b447158558bb",
+          "bytes": 514614304
         }
       ]
     },
     {
       "id": "pi",
       "name": "Pi Agent",
-      "version": "0.4.0",
+      "version": "0.5.1",
       "repo": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE",
-      "release": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/tag/v0.4.0",
-      "checksums": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.4.0/SHA256SUMS.txt",
-      "image": "ghcr.io/kygoyuan2004/second_mind_piagent_optimize:v0.4.0",
+      "release": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/tag/v0.5.1",
+      "checksums": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.5.1/SHA256SUMS.txt",
+      "image": "ghcr.io/kygoyuan2004/second_mind_piagent_optimize:v0.5.1",
       "port": 8788,
       "assets": [
         {
           "os": "windows",
           "arch": "x64",
           "format": ".exe",
-          "name": "SecondMindPi-0.4.0-windows-x64-setup.exe",
-          "url": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.4.0/SecondMindPi-0.4.0-windows-x64-setup.exe",
-          "sha256": "dcf9e035d9257f85b1c4abbab8988d433b21bc70a1250278f30965fcf24e5cd7",
-          "bytes": 323196355
+          "name": "SecondMindPi-0.5.1-windows-x64-setup.exe",
+          "url": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.5.1/SecondMindPi-0.5.1-windows-x64-setup.exe",
+          "sha256": "9ecb44392daad863f6d6c36d7834d7e5f6b6c0caf564007822bbd938f7659c30",
+          "bytes": 332220877
         },
         {
           "os": "linux",
           "arch": "x64",
           "format": ".AppImage",
-          "name": "SecondMindPi-0.4.0-linux-x86_64.AppImage",
-          "url": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.4.0/SecondMindPi-0.4.0-linux-x86_64.AppImage",
-          "sha256": "690f92a48529b4f5bdb94520685f141ca6b286535bab43071fe43cd0aa50c6aa",
-          "bytes": 473357098
+          "name": "SecondMindPi-0.5.1-linux-x86_64.AppImage",
+          "url": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.5.1/SecondMindPi-0.5.1-linux-x86_64.AppImage",
+          "sha256": "dc9f7d2039471698791893f3db4f21a9250d6919f14d548b07c7a29b2e8d4f9b",
+          "bytes": 484440267
         },
         {
           "os": "linux",
           "arch": "amd64",
           "format": ".deb",
-          "name": "SecondMindPi-0.4.0-linux-amd64.deb",
-          "url": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.4.0/SecondMindPi-0.4.0-linux-amd64.deb",
-          "sha256": "2a9fd1c1fedb1ac38abb4f0a132801cbc6a0df6235ee905e730de0ce8e2c1a5f",
-          "bytes": 355310752
+          "name": "SecondMindPi-0.5.1-linux-amd64.deb",
+          "url": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.5.1/SecondMindPi-0.5.1-linux-amd64.deb",
+          "sha256": "94b69c696465d6ffa1afe6ac799757cbfe25686ec0a80d436de9254e106a57ea",
+          "bytes": 360204128
         },
         {
           "os": "macos",
           "arch": "arm64",
           "format": ".dmg",
-          "name": "SecondMindPi-0.4.0-macos-arm64.dmg",
-          "url": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.4.0/SecondMindPi-0.4.0-macos-arm64.dmg",
-          "sha256": "9b145b9946860fc41b2781454577474956bed08811b1acd0b0f341b395032f40",
-          "bytes": 299984652
+          "name": "SecondMindPi-0.5.1-macos-arm64.dmg",
+          "url": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.5.1/SecondMindPi-0.5.1-macos-arm64.dmg",
+          "sha256": "2efb26b6e178bec6af073dd087528ea6958dfe534e3fcb8da728093fce6dc11b",
+          "bytes": 310918042
         },
         {
           "os": "macos",
           "arch": "x64",
           "format": ".dmg",
-          "name": "SecondMindPi-0.4.0-macos-x64.dmg",
-          "url": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.4.0/SecondMindPi-0.4.0-macos-x64.dmg",
-          "sha256": "8c2dae4a23f3bc9129614a573b4f1543224384c17cc083aeb8dc4a49d053ff48",
-          "bytes": 325884330
+          "name": "SecondMindPi-0.5.1-macos-x64.dmg",
+          "url": "https://github.com/kygoyuan2004/Second_Mind_PIAGENT_OPTIMIZE/releases/download/v0.5.1/SecondMindPi-0.5.1-macos-x64.dmg",
+          "sha256": "bcebdb2cee4c4a89e0042fd5ac30d427b7ebf3bf71657cbd58a978eeb34417d9",
+          "bytes": 336843556
         }
       ]
     }

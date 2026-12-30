@@ -571,7 +571,7 @@ async function main() {
       const language = locale === 'en' ? 'en' : 'zh';
       // The mobile walkthrough and every short must have a poster, file
       // and language-specific captions, even for the on-demand dialog.
-      const chapters = ['device-writing', 'device-link', 'quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-writing', 'demo-video-notes', 'full-tour'];
+      const chapters = ['slide-search', 'device-writing', 'device-link', 'quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-writing', 'demo-video-notes', 'full-tour'];
       const bundled = html.match(/<script id="film-captions" type="application\/json">([^<]+)<\/script>/);
       const captions = JSON.parse(bundled?.[1] || '{}');
       const expected = [...chapters, 'review'].map(name => `${name}-${language}.vtt`);

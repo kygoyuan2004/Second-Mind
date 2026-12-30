@@ -33,13 +33,20 @@ function onScreen(element, change) {
 function setupTabs(group) {
   const tabs = Array.from(group.querySelectorAll('[role="tab"]'));
   const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+  const deviceDemos = group.id === 'image-search';
   function select(index, focus = false) {
     tabs.forEach((tab, i) => {
       tab.setAttribute('aria-selected', String(i === index));
       tab.tabIndex = i === index ? 0 : -1;
       panels[i].hidden = i !== index;
-      if (i !== index && group.classList.contains('device-clips')) panels[i].querySelector('video')?.pause();
+      if (i !== index && deviceDemos) panels[i].querySelector('video')?.pause();
     });
+    if (deviceDemos) {
+      const search = panels[index].id === 'paired-clues';
+      document.getElementById('slide-guide').hidden = !search;
+      document.getElementById('pair-guide').hidden = search;
+      group.closest('section').setAttribute('aria-labelledby', search ? 'slides-title' : 'devices-title');
+    }
     if (focus) tabs[index].focus();
   }
   tabs.forEach((tab, i) => {
@@ -52,12 +59,66 @@ function setupTabs(group) {
     });
   });
   select(Math.max(0, tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true')));
+  if (deviceDemos) {
+    function followLink() {
+      if (location.hash === '#image-search') select(tabs.findIndex(tab => tab.id === 'tab-clues'));
+      if (location.hash === '#devices') select(0);
+    }
+    window.addEventListener('hashchange', followLink);
+    followLink();
+  }
   return { first: () => select(0) };
 }
 
 const tabGroups = new Map();
 for (const group of document.querySelectorAll('[data-tabs]')) {
   tabGroups.set(group, setupTabs(group));
+}
+
+// This example filters supplied slide text. No model, uploads or search history.
+const slideDemo = document.getElementById('paired-clues');
+if (slideDemo) {
+  const input = slideDemo.querySelector('input');
+  const examples = [...slideDemo.querySelectorAll('[data-clue-example]')];
+  const status = slideDemo.querySelector('[role="status"]');
+  const empty = slideDemo.querySelector('.slide-empty');
+  const normalize = text => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const slides = Array.from(slideDemo.querySelectorAll('[aria-controls]'), button => {
+    const link = document.getElementById(button.getAttribute('aria-controls'));
+    return { button, link, text: normalize(link.dataset.slideText) };
+  });
+
+  function selectSlide(selected) {
+    for (const slide of slides) {
+      slide.link.hidden = slide !== selected;
+      slide.button.setAttribute('aria-pressed', String(slide === selected));
+    }
+  }
+  function findSlides() {
+    const query = input.value.trim();
+    const words = query.split(/\s+/).map(normalize).filter(Boolean);
+    const matches = slides.filter(slide => !query || (words.length && words.every(word => slide.text.includes(word))));
+    examples.forEach(button => button.setAttribute('aria-pressed', String(query === button.textContent)));
+    slides.forEach(slide => { slide.button.hidden = !matches.includes(slide); });
+    selectSlide(matches[0]);
+    empty.hidden = matches.length > 0;
+    status.textContent = matches.length
+      ? label('找到 ' + matches.length + ' 张课件', matches.length + (matches.length === 1 ? ' match' : ' matches'))
+      : label('没有匹配的课件，试试「扫描」或「380」。', 'No match. Try “scan” or “380”.');
+  }
+
+  for (const slide of slides) slide.button.addEventListener('click', () => selectSlide(slide));
+  for (const button of examples) button.addEventListener('click', () => {
+    input.value = button.textContent;
+    findSlides();
+  });
+  empty.querySelector('button').addEventListener('click', () => {
+    input.value = '';
+    findSlides();
+    input.focus();
+  });
+  input.addEventListener('input', findSlides);
+  findSlides();
 }
 
 function setupSampleReplay(workspace) {

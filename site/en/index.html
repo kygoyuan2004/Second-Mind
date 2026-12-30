@@ -144,6 +144,7 @@
         <div class="short-list">
           <div class="short-title">
             <h3>More ways to use your notes</h3>
+            <a class="interactive" href="#image-search">Find a slide →</a>
             <a href="#devices">Write and ask from your phone →</a>
           </div>
           <div class="short-grid">
@@ -239,7 +240,7 @@
         </dialog>
       </section>
       <section id="devices" class="section shell link-demo" data-sync-key="devices" aria-labelledby="devices-title">
-        <div class="device-instructions">
+        <div class="device-instructions" id="pair-guide">
           <p class="edition">Device pairing · 0.5.1</p>
           <h2 id="devices-title">Keep writing <span>on your phone.</span></h2>
           <ol>
@@ -249,10 +250,22 @@
           </ol>
           <p class="bounds">Search only by default. A device with writing access can save directly to your computer. Use trusted devices and networks. AI uses the host’s quota.</p>
         </div>
-        <div class="device-clips" data-tabs>
-          <div class="device-switch" role="tablist" aria-label="Choose a paired device demo">
+        <div class="device-instructions" id="slide-guide" hidden>
+          <p class="edition">Image search · 0.5.1</p>
+          <h2 id="slides-title">Remember a few words? <span>Find the slide.</span></h2>
+          <ol>
+            <li>Try “ms” to see two slides. Add “index” to narrow it down. Open the result to check the number.</li>
+            <li>Use Search notes → Find by clues. With no model connected, enter your question in the main input first, then select Search notes.</li>
+            <li>Ask a follow-up. The agent can try related terms, then go back to the note to check the source.</li>
+          </ol>
+          <p class="bounds">The demo uses two sample slides. In the app an external model may receive relevant text. To send a diagram, open it on the desktop, select Add to question and send.</p>
+        </div>
+        <div class="device-clips" id="image-search" data-tabs>
+          <noscript><a href="/Second-Mind/assets/videos/slide-search.mp4">Watch the 24-second slide search</a></noscript>
+          <div class="device-switch" role="tablist" aria-label="Choose a writing, pairing or slide search demo">
             <button type="button" role="tab" id="tab-workspace" aria-controls="paired-workspace" aria-selected="true" tabindex="0">Writing &amp; media<small>0:56</small></button>
             <button type="button" role="tab" id="tab-questions" aria-controls="paired-questions" aria-selected="false" tabindex="-1">Pairing &amp; Q&amp;A<small>0:55</small></button>
+            <button type="button" role="tab" id="tab-clues" aria-controls="paired-clues" aria-selected="false" tabindex="-1">Find a slide</button>
           </div>
           <figure id="paired-workspace" role="tabpanel" aria-labelledby="tab-workspace">
             <video aria-label="Write a diary and take video notes on your phone, then check image citations on the desktop" width="1536" height="960" controls playsinline preload="none" poster="/Second-Mind/assets/videos/device-writing.jpg" src="/Second-Mind/assets/videos/device-writing.mp4">
@@ -268,7 +281,7 @@
                 <button type="button" data-device-time="26"><span>00:26</span>Video notes</button>
                 <button type="button" data-device-time="44"><span>00:44</span>Image search</button>
               </div>
-              Mobile viewport with Qwen4-Max. Demo data, edited waits and a manually corrected transcript.
+              Recorded in 0.5.0 with Qwen4-Max, sample data and a mobile browser viewport. Waits were shortened and the transcript corrected. Choose “Find a slide” above to search the slides in this clip.
             </figcaption>
           </figure>
           <figure id="paired-questions" role="tabpanel" aria-labelledby="tab-questions">
@@ -287,6 +300,45 @@
               Pairing and Q&amp;A in the earlier interface. Mobile viewport with Qwen4-Max. No session timer.
             </figcaption>
           </figure>
+          <div id="paired-clues" class="slide-demo" role="tabpanel" aria-labelledby="tab-clues" hidden>
+            <div class="slide-heading">
+              <label for="slide-query">Which words do you remember?</label>
+              <a class="slide-replay" href="/Second-Mind/assets/videos/slide-search.mp4" data-film="Find a slide in the desktop app · 0.5.1"><span aria-hidden="true">▶</span> Watch 0:24</a>
+            </div>
+            <div class="slide-query">
+              <input id="slide-query" type="search" maxlength="80" value="index" autocomplete="off" spellcheck="false" aria-describedby="slide-hint">
+              <button type="button" data-clue-example>index</button>
+              <button type="button" data-clue-example>scan</button>
+              <button type="button" data-clue-example>ms</button>
+            </div>
+            <p id="slide-hint">Search the provided text of two slides in your browser. Separate words with spaces. Timings are simulated.</p>
+            <div class="slide-choices">
+              <span role="status" aria-atomic="true"></span>
+              <button type="button" aria-controls="lecture-scan">Slide 02</button>
+              <button type="button" aria-controls="lecture-index">Slide 03</button>
+            </div>
+            <a id="lecture-scan" href="/Second-Mind/lecture-scan.png" target="_blank" rel="noopener" data-slide-text="检索实验课堂 课堂示例 模拟数据 02 首次查询 优化前 每次查询，都从头扫描全部笔记。全库扫描 940 毫秒 搜索响应时间 实验记录 02 / 04 Search demo Class example Simulated data 02 First query Before Each query scans all notes from scratch Full scan 940 ms Search response time Experiment 02 / 04">
+              <img src="/Second-Mind/lecture-scan.png" width="960" height="540" loading="lazy" alt="Slide 02 · First query Before Each query scans all notes from scratch Full scan, 940 ms">
+              <span>Open original slide ↗</span>
+            </a>
+            <a id="lecture-index" href="/Second-Mind/lecture-index.png" target="_blank" rel="noopener" data-slide-text="检索实验课堂 课堂示例 模拟数据 03 第二次查询 优化后 先建立索引，再按关键词查找。使用索引 380 毫秒 搜索响应时间 实验记录 03 / 04 Search demo Class example Simulated data 03 Second query After Build an index first, then search by keyword Use index 380 ms Search response time Experiment 03 / 04">
+              <img src="/Second-Mind/lecture-index.png" width="960" height="540" loading="lazy" alt="Slide 03 · Second query After Build an index first, then search by keyword Use index, 380 ms">
+              <span>Open original slide ↗</span>
+            </a>
+            <div class="slide-empty" hidden>
+              <button type="button">Show both slides</button>
+            </div>
+            <details>
+              <summary>Qwen4-Max · When did we send an image?</summary>
+              <div>
+                <h3>What do these two slides show?</h3>
+                <p>The agent checked the images on lines 3 and 5. The full scan took 940 ms. The indexed query took 380 ms. Only the question and relevant text went to the model.</p>
+                <h3>How full is the bar on the second slide?</h3>
+                <p>On desktop we opened slide 03, selected 加入提问 and sent the question with that image. The model estimated that the green part covered about 40%.</p>
+                <p>Summarized from a two-turn Pi Agent test. Text entered here never goes to a model.</p>
+              </div>
+            </details>
+          </div>
         </div>
       </section>
       <section id="inside" class="section shell inside" data-sync-key="inside" aria-labelledby="leaf-name">

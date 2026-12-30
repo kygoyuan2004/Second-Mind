@@ -1,0 +1,22 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.480
+Type what you remember and select 搜原文 (Search notes).
+
+00:00:03.480 --> 00:00:06.920
+No exact match. Select 按线索找图 (Find by clues).
+
+00:00:06.920 --> 00:00:09.280
+This searches recognized text locally without a model call.
+
+00:00:09.280 --> 00:00:14.000
+Both slides mention milliseconds. Line 5 also mentions the index.
+
+00:00:14.000 --> 00:00:18.200
+The original slide shows 380 ms for the indexed query.
+
+00:00:18.200 --> 00:00:20.080
+Back in the results, I open line 3.
+
+00:00:20.080 --> 00:00:24.000
+The full scan took 940 ms. Both timings are simulated examples.

@@ -145,6 +145,7 @@
         <div class="short-list">
           <div class="short-title">
             <h3>接着看你感兴趣的操作</h3>
+            <a class="interactive" href="#image-search">试试找图 →</a>
             <a href="#devices">看手机写作与问答 →</a>
           </div>
           <div class="short-grid">
@@ -240,7 +241,7 @@
         </dialog>
       </section>
       <section id="devices" class="section shell link-demo" data-sync-key="devices" aria-labelledby="devices-title">
-        <div class="device-instructions">
+        <div class="device-instructions" id="pair-guide">
           <p class="edition">配对设备 · 0.5.1</p>
           <h2 id="devices-title">笔记在电脑，<span>手机接着写。</span></h2>
           <ol>
@@ -250,10 +251,22 @@
           </ol>
           <p class="bounds">默认只读搜索。写作授权后，手机确认保存就会写入电脑。只在可信网络中授权自己的设备。AI 使用主机额度。</p>
         </div>
-        <div class="device-clips" data-tabs>
-          <div class="device-switch" role="tablist" aria-label="选择配对设备演示">
+        <div class="device-instructions" id="slide-guide" hidden>
+          <p class="edition">图片检索 · 0.5.1</p>
+          <h2 id="slides-title">只记得几个词，<span>也能找回原图。</span></h2>
+          <ol>
+            <li>试试「毫秒」，两张图都能找到。再输入「索引 毫秒」，点开原图核对数字。</li>
+            <li>在应用里点「搜原文 → 按线索找图」。没连模型时，先把问题写进主输入框，再点右下角「搜原文」。</li>
+            <li>直接提问也可以。Agent 能换个说法继续找，再回到笔记里的对应行核对。</li>
+          </ol>
+          <p class="bounds">本页只在浏览器里试搜。应用提问时，外部模型可能收到相关文字。原图需在电脑上选「加入提问」并发送。</p>
+        </div>
+        <div class="device-clips" id="image-search" data-tabs>
+          <noscript><a href="/Second-Mind/assets/videos/slide-search.mp4">看 24 秒找图实录</a></noscript>
+          <div class="device-switch" role="tablist" aria-label="选择写作、配对或图片检索演示">
             <button type="button" role="tab" id="tab-workspace" aria-controls="paired-workspace" aria-selected="true" tabindex="0">写作与媒体<small>0:56</small></button>
             <button type="button" role="tab" id="tab-questions" aria-controls="paired-questions" aria-selected="false" tabindex="-1">配对与问答<small>0:55</small></button>
+            <button type="button" role="tab" id="tab-clues" aria-controls="paired-clues" aria-selected="false" tabindex="-1">试试找图</button>
           </div>
           <figure id="paired-workspace" role="tabpanel" aria-labelledby="tab-workspace">
             <video aria-label="手机写日记、整理视频，在电脑上核对图片引文" width="1536" height="960" controls playsinline preload="none" poster="/Second-Mind/assets/videos/device-writing.jpg" src="/Second-Mind/assets/videos/device-writing.mp4">
@@ -269,7 +282,7 @@
                 <button type="button" data-device-time="26"><span>00:26</span>视频笔记</button>
                 <button type="button" data-device-time="44"><span>00:44</span>图片检索</button>
               </div>
-              浏览器模拟手机 · Qwen4-Max 实测。示例数据，已剪短等待并校对转写。
+              视频录于 0.5.0，使用浏览器模拟手机和示例数据。Qwen4-Max 实测，已剪短等待并校对转写。点上方「试试找图」，用几个词找回片中的课件。
             </figcaption>
           </figure>
           <figure id="paired-questions" role="tabpanel" aria-labelledby="tab-questions">
@@ -288,6 +301,45 @@
               配对与问答 · 旧版界面实录。手机尺寸浏览器与 Qwen4-Max，连接后没有倒计时。
             </figcaption>
           </figure>
+          <div id="paired-clues" class="slide-demo" role="tabpanel" aria-labelledby="tab-clues" hidden>
+            <div class="slide-heading">
+              <label for="slide-query">还记得课件里的哪几个词？</label>
+              <a class="slide-replay" href="/Second-Mind/assets/videos/slide-search.mp4" data-film="电脑上按线索找图 · 0.5.1 实录"><span aria-hidden="true">▶</span> 看实录 0:24</a>
+            </div>
+            <div class="slide-query">
+              <input id="slide-query" type="search" maxlength="80" value="索引" autocomplete="off" spellcheck="false" aria-describedby="slide-hint">
+              <button type="button" data-clue-example>索引</button>
+              <button type="button" data-clue-example>扫描</button>
+              <button type="button" data-clue-example>毫秒</button>
+            </div>
+            <p id="slide-hint">只在浏览器里查两张示例课件的预置文字。可用空格组合线索。图中耗时为模拟数据。</p>
+            <div class="slide-choices">
+              <span role="status" aria-atomic="true"></span>
+              <button type="button" aria-controls="lecture-scan">图 02</button>
+              <button type="button" aria-controls="lecture-index">图 03</button>
+            </div>
+            <a id="lecture-scan" href="/Second-Mind/lecture-scan.png" target="_blank" rel="noopener" data-slide-text="检索实验课堂 课堂示例 模拟数据 02 首次查询 优化前 每次查询，都从头扫描全部笔记。全库扫描 940 毫秒 搜索响应时间 实验记录 02 / 04 Search demo Class example Simulated data 02 First query Before Each query scans all notes from scratch Full scan 940 ms Search response time Experiment 02 / 04">
+              <img src="/Second-Mind/lecture-scan.png" width="960" height="540" loading="lazy" alt="图 02 · 首次查询 优化前 每次查询，都从头扫描全部笔记。全库扫描，940 毫秒">
+              <span>打开课件原图 ↗</span>
+            </a>
+            <a id="lecture-index" href="/Second-Mind/lecture-index.png" target="_blank" rel="noopener" data-slide-text="检索实验课堂 课堂示例 模拟数据 03 第二次查询 优化后 先建立索引，再按关键词查找。使用索引 380 毫秒 搜索响应时间 实验记录 03 / 04 Search demo Class example Simulated data 03 Second query After Build an index first, then search by keyword Use index 380 ms Search response time Experiment 03 / 04">
+              <img src="/Second-Mind/lecture-index.png" width="960" height="540" loading="lazy" alt="图 03 · 第二次查询 优化后 先建立索引，再按关键词查找。使用索引，380 毫秒">
+              <span>打开课件原图 ↗</span>
+            </a>
+            <div class="slide-empty" hidden>
+              <button type="button">清空线索，查看两张课件</button>
+            </div>
+            <details>
+              <summary>Qwen4-Max 实测 · 什么时候需要发原图？</summary>
+              <div>
+                <h3>相邻两张配图说明了什么？</h3>
+                <p>Agent 核对了第 3、5 行的配图。全库扫描用了 940 毫秒，建立索引后查询用了 380 毫秒。这一步只发了问题和相关文字。</p>
+                <h3>第二张图的进度条大约占几成？</h3>
+                <p>在电脑上点开图 03，选「加入提问」再发送。模型收到这张原图，估计绿色部分约占四成。</p>
+                <p>以上摘自 Pi Agent 的两轮实测，已精简。这里输入的内容不会发送给模型。</p>
+              </div>
+            </details>
+          </div>
         </div>
       </section>
       <section id="inside" class="section shell inside" data-sync-key="inside" aria-labelledby="leaf-name">

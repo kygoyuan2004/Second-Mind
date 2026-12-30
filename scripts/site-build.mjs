@@ -88,7 +88,7 @@ async function installRecording(assetOutput, language) {
         </div>`;
 }
 
-const MOVIES = ['device-writing', 'quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-writing', 'demo-video-notes', 'full-tour'];
+const MOVIES = ['slide-search', 'device-writing', 'quick-look', 'demo-citation', 'demo-review', 'demo-draft-schedule', 'demo-writing', 'demo-video-notes', 'full-tour'];
 
 // Copy a fixed list so that test footage and unrelated local files stay private.
 async function installVideos(assetOutput) {

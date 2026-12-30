@@ -233,7 +233,7 @@ async function checkHome(page, language, sample) {
   const movie = page.locator('.recording video');
   assert.equal(await movie.evaluate(v => v.paused && !v.autoplay && v.preload === 'none'), true);
   assert.ok((await movie.getAttribute('poster')).endsWith('review-' + language + '.jpg'));
-  assert.equal(await page.locator('[data-film]').count(), 6);
+  assert.equal(await page.locator('[data-film]').count(), 7);
   // The writing walkthrough spans the same columns as the short films above it.
   const writing = await page.locator('#writing').boundingBox();
   const grid = await page.locator('.short-grid').boundingBox();
@@ -250,6 +250,20 @@ async function checkHome(page, language, sample) {
   assert.equal(await page.locator('#paired-workspace [data-device-time]').count(), 6);
   assert(await page.locator('#paired-workspace').isVisible());
   assert(!(await page.locator('#paired-questions').isVisible()));
+  await page.locator('#tab-workspace').press('End');
+  assert.equal(await page.locator('#tab-clues').getAttribute('aria-selected'), 'true');
+  assert.ok(await page.locator('#lecture-index').isVisible());
+  const search = page.locator('#slide-query');
+  await search.fill('SCAN ９４０');
+  assert.ok(await page.locator('#lecture-scan').isVisible());
+  assert.ok(!await page.locator('#lecture-index').isVisible());
+  await search.fill('索引 940');
+  assert.equal(await page.locator('#paired-clues [data-slide-text]:visible').count(), 0);
+  assert.equal(await page.locator('#paired-clues [aria-controls]:visible').count(), 0);
+  await page.locator('.slide-empty button').click();
+  assert.equal(await search.inputValue(), '');
+  assert.equal(await page.locator('#paired-clues [aria-controls]:visible').count(), 2);
+  await page.locator('#tab-clues').press('Home');
   assert.equal(await movie.evaluate(v => v.muted), false);
   assert.equal(await page.locator('.sound-choice').count(), Number(language === 'zh'));
   if (await movie.evaluate(v => Boolean(v.canPlayType('video/mp4; codecs="avc1.640028"')))) {
@@ -327,6 +341,20 @@ async function checkHome(page, language, sample) {
     await dialog.locator('button').click();
     await dialog.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => !document.querySelector('.film-slot video'));
+
+    await page.locator('#tab-clues').click();
+    await page.locator('.slide-replay').click();
+    await page.waitForFunction(() => {
+      const v = document.querySelector('.film-slot video');
+      return v?.duration === 24 && !v.paused && v.currentTime > 0;
+    });
+    await dialog.locator('video').evaluate(v => { v.textTracks[0].mode = 'hidden'; v.currentTime = 14; });
+    await page.waitForFunction(() => {
+      const v = document.querySelector('.film-slot video');
+      return !v.seeking && v.currentTime >= 14 && v.textTracks[0].cues?.length === 7;
+    });
+    await dialog.locator('button').click();
+    await page.waitForFunction(() => !document.querySelector('.film-slot video'));
   }
 }
 
@@ -386,7 +414,21 @@ export async function verifyReviewJourneys(browser, origin, release) {
       page.on('request', req => {
         if (req.method() !== 'GET' || (!req.url().startsWith(origin + '/') && !req.url().startsWith('blob:'))) errors.push(req.url());
       });
-      await page.goto(home);
+      if (width === 390) {
+        await page.goto(home + '#image-search');
+        assert.ok(await page.locator('#slide-guide').isVisible());
+        assert.ok(await page.locator('#slide-query').isVisible());
+        assert.ok(!await page.locator('#pair-guide').isVisible());
+        await page.locator('.short-title [href="#devices"]').click();
+        await page.locator('#pair-guide').waitFor();
+        assert.ok(!await page.locator('#slide-query').isVisible());
+        await page.locator('.short-title [href="#image-search"]').click();
+        await page.locator('#slide-query').waitFor();
+        await page.locator('.short-title [href="#devices"]').click();
+        await page.locator('#pair-guide').waitFor();
+      } else {
+        await page.goto(home);
+      }
       await checkHome(page, language, sample);
       if (width === 390 && language === 'zh') {
         await page.locator('.writing-editor').click();

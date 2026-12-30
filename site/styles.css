@@ -992,7 +992,7 @@ body:has(#tour-player[open]) { overflow:hidden; }
 }
 .device-switch button {
   font: inherit; font-weight: 550; font-size: .94rem; border: none; border-radius: 10px;
-  padding: 9px 16px; background: transparent; color: var(--ink-soft); min-height: 42px;
+  padding: 9px 16px; background: transparent; color: var(--ink-soft); min-height: 44px;
 }
 .device-switch small { margin-inline-start: .7em; font: .8rem var(--mono); color: var(--ink-faint); }
 .device-switch button[aria-selected=true] {
@@ -1002,13 +1002,56 @@ body:has(#tour-player[open]) { overflow:hidden; }
 .device-switch button:hover { color: var(--accent); }
 .device-clips .device-times { gap: 3px 16px; }
 .device-instructions h2 span { color: var(--accent); }
+.device-instructions:lang(zh) h2 span { display: block; }
 .device-instructions .bounds { padding-top: 16px; border-top: 1px solid var(--line); }
 .device-instructions li { text-wrap: pretty; }
+#devices .device-clips { align-self: start; }
+.slide-demo { min-height: 310px; }
+.slide-demo label { font-weight: 650; font-size: 1.1rem; }
+.slide-demo details { margin-top: 12px; border-top: 1px solid var(--line); }
+.slide-demo summary { padding: 12px 0; cursor: pointer; color: var(--accent); font-size: .92rem; font-weight: 550; }
+.slide-demo details div { background: var(--raised); padding: 16px 20px; border-radius: 12px; }
+.slide-demo h3 { margin: 0 0 4px; font-size: 1rem; }
+.slide-demo details p + * { margin-top: 12px; }
+.slide-empty {
+  display: grid; place-items: center; aspect-ratio: 16/9; background: var(--raised);
+  border: 1px dashed var(--line); border-radius: 14px; margin-bottom: 30px;
+}
+.slide-demo p { margin: 0; color: var(--ink-faint); font-size: .86rem; line-height: 1.6; }
+.slide-query, .slide-choices { display: flex; align-items: center; gap: 6px; margin: 10px 0; }
+.slide-query input {
+  flex: 1; min-width: 0; height: 44px; padding-inline: 13px; font-size: 1rem;
+  border: 1px solid var(--line); background: var(--surface); border-radius: 10px;
+}
+.slide-demo button {
+  padding: 6px 14px; min-width: 44px; min-height: 44px; color: var(--ink-soft); font-size: .9rem;
+  border: 1px solid transparent; background: transparent; border-radius: 10px;
+}
+.slide-demo button:is(:hover,[aria-pressed="true"]) { color: var(--accent); background: var(--tint); }
+.slide-choices [role=status] { flex: 1; font-size: .92rem; color: var(--ink-soft); }
+.slide-choices button { font-weight: 600; }
+.slide-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 14px; }
+.slide-heading .slide-replay { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; font-size: .92rem; font-weight: 600; text-decoration: none; }
+.slide-heading .slide-replay span { font-size: .78rem; }
+.slide-heading .slide-replay:hover { text-decoration: underline; }
+.slide-demo [data-slide-text] { display: block; text-decoration: none; text-align: end; font-size: .86rem; }
+.slide-demo img {
+  display: block; width: 100%; height: auto; margin-bottom: 8px;
+  border-radius: 14px; box-shadow: 0 0 0 1px var(--line);
+}
+.slide-demo a:hover img { box-shadow: 0 0 0 1px var(--accent); }
+@media (max-width: 1000px) {
+  .device-switch small { display: none; }
+  .device-switch button { padding-inline: 9px; }
+}
 @media (max-width: 580px) {
-  .device-switch { display: grid; width: 100%; grid-template-columns: 1fr 1fr; }
+  .slide-demo button { padding-inline: 8px; font-size: .85rem; }
+  .slide-query { gap: 2px; }
+  .slide-query input { padding-inline: 8px; }
+}
+@media (max-width: 580px) {
+  .device-switch { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .device-switch button { padding: 8px 2px; font-size: .88rem; }
-  .device-switch small { font-size: .72rem; }
-  :lang(en) .device-switch small { display: none; }
   .device-clips .device-times { display: grid; grid-template-columns: repeat(3,1fr); gap: 0 2px; }
   .device-clips .device-times button { font-size: .79rem; line-height: 1.35; }
   .device-clips .device-times span { display: block; font-size: .76rem; }

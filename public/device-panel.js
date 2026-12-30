@@ -16,7 +16,7 @@ const panel = `
         <image href="/workspace-mark.svg" x="30" y="18" width="26" height="26"/>
       </svg>
       <strong>在手机或另一台电脑上打开</strong>
-      <p>对方扫码或在浏览器中输入地址和配对码。<br>你确认后，对方才能查看这个知识库。</p>
+      <p>对方扫码或在浏览器中输入地址和配对码。<br>默认只能搜索。自己的设备还可开启写作、口述和视频整理。</p>
     </div>
     <label for="pd-address">连接方式</label>
     <select id="pd-address"></select>
@@ -40,9 +40,12 @@ const panel = `
       <p>核对另一台设备上的数字，一致后再允许。</p>
       <b id="pd-compare"></b>
     </div>
-    <p class="pd-note">仅可搜索这一个知识库，不能修改笔记或管理设置。</p>
+    <p class="pd-note">默认仅能搜索当前知识库。请按需授权，设备不能管理设置。</p>
+    <label class="pd-ai"><input id="pd-workspace" type="checkbox">
+      <span>我的设备 · 写作与媒体<small>可查看和写入日记、计划、随心记，上传录音转写。由这台设备预览并确认保存。整理视频还需开启 AI。</small></span>
+    </label>
     <label class="pd-ai"><input id="pd-ai" type="checkbox">
-      <span>同时允许 AI 问答<small id="pd-model"></small></span>
+      <span>允许使用 AI<small id="pd-model"></small></span>
     </label>
     <label class="pd-ai" id="pd-restrict" hidden><input id="pd-only" type="checkbox">
       <span>仅开放当前选中的模型</span>
@@ -57,13 +60,16 @@ const panel = `
       <strong id="pd-online"></strong>
       <p id="pd-rights"></p>
     </div>
+    <label class="pd-ai"><input id="pd-edit" type="checkbox">
+      <span>我的设备 · 写作与媒体<small>在配对设备上确认保存，可上传录音。启用 AI 后可整理视频。</small></span>
+    </label>
     <label class="pd-ai" id="pd-active-scope" hidden><input id="pd-active-only" type="checkbox">
       <span>仅开放当前选中的模型</span>
     </label>
     <label class="pd-ai"><input id="pd-access" type="checkbox">
-      <span>允许 AI 问答<small id="pd-cost"></small></span>
+      <span>允许使用 AI<small id="pd-cost"></small></span>
     </label>
-    <p class="pd-note">连接不设时限。请保持电脑开机，用完后在任一端断开。</p>
+    <p class="pd-note">更改授权将结束当前任务并清除未保存的预览。连接不设时限，用完后可在任一端断开。</p>
   </section>
   <footer id="pd-controls" hidden>
     <span id="pd-time"></span><button type="button" id="pd-stop">结束共享</button>
@@ -155,7 +161,8 @@ export function mountDevicePanel({ api, selection }) {
     } else if (phase === 'pending' && changed) {
       ui('who').textContent = '一台' + data.device + '申请连接';
       ui('compare').textContent = digits(data.check);
-      ui('ai').checked = false;
+      ui('ai').checked = ui('workspace').checked = false;
+      ui('workspace').disabled = selected.id !== data.knowledgeBaseId;
       ui('only').checked = ui('active-only').checked = false;
       ui('restrict').hidden = true;
       ui('ai').disabled = !selected.model || selected.id !== data.knowledgeBaseId;
@@ -166,13 +173,17 @@ export function mountDevicePanel({ api, selection }) {
       ui('deny').focus({ preventScroll: true });
     } else if (phase === 'active') {
       ui('online').textContent = data.device + '已连接';
-      ui('rights').textContent = data.ai ? '可搜索知识库和连续提问' : '仅可搜索知识库';
+      ui('rights').textContent = data.workspace
+        ? (data.ai ? '可搜索、写作、转写、使用 AI 和整理视频' : '可搜索、自己写和转写录音')
+        : data.ai ? '可搜索知识库和连续提问' : '仅可搜索知识库';
+      ui('edit').checked = Boolean(data.workspace);
+      ui('edit').disabled = !data.workspace && selected.id !== data.knowledgeBaseId;
       if (changed) ui('active-only').checked = ui('only').checked;
       if (data.ai) ui('active-only').checked = data.modelScope === 'selected';
       ui('active-scope').hidden = data.ai || selected.allowedModels < 2 || selected.id !== data.knowledgeBaseId;
       ui('access').checked = data.ai;
       ui('access').disabled = !data.ai && (!selected.model || selected.id !== data.knowledgeBaseId);
-      ui('cost').textContent = data.ai ? (data.modelScope === 'selected' ? '仅限授权模型。' : '对方可选模型和思考强度。') + '关闭会停止当前问答，仍可搜索。'
+      ui('cost').textContent = data.ai ? (data.modelScope === 'selected' ? '仅限授权模型。' : '对方可选模型和思考强度。') + '模型调用可能产生费用。'
         : ui('access').disabled ? '请先在共享的知识库中选择可用模型。'
         : '使用主机授权的模型，可调思考强度，可能产生费用。';
     }
@@ -192,7 +203,10 @@ export function mountDevicePanel({ api, selection }) {
       const input = { action, id: data.id };
       if (action === 'start') input.address = ui('address').value;
       if (action === 'approve' || action === 'deny') input.request = data.request;
+      if (action === 'approve') input.workspace = ui('workspace').checked && !ui('workspace').disabled;
       if (action === 'access') {
+        input.workspace = ui('edit').checked;
+        ui('edit').disabled = true;
         input.accessRevision = data.accessRevision;
         input.ai = ui('access').checked;
         ui('access').disabled = true;
@@ -229,7 +243,7 @@ export function mountDevicePanel({ api, selection }) {
     ui('restrict').hidden = !ui('ai').checked || selection().allowedModels < 2;
   };
   ui('address').onchange = onChoice;
-  ui('access').onchange = () => sync('access');
+  ui('edit').onchange = ui('access').onchange = () => sync('access');
   ui('close').onclick = () => dialog.close();
   for (const action of ['start', 'approve', 'deny', 'stop']) ui(action).onclick = () => sync(action);
   ui('copy').onclick = async () => {

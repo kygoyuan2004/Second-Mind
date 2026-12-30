@@ -246,7 +246,10 @@ async function checkHome(page, language, sample) {
   assert.ok(Math.abs(writing.width - grid.width) < 2);
   assert.ok(copy.x + copy.width <= watch.x + 1 || copy.y + copy.height <= watch.y + 1);
   assert.ok(watch.x + watch.width <= writing.x + writing.width + 1);
-  assert.equal(await page.locator('[data-device-time]').count(), 5);
+  assert.equal(await page.locator('#paired-questions [data-device-time]').count(), 5);
+  assert.equal(await page.locator('#paired-workspace [data-device-time]').count(), 6);
+  assert(await page.locator('#paired-workspace').isVisible());
+  assert(!(await page.locator('#paired-questions').isVisible()));
   assert.equal(await movie.evaluate(v => v.muted), false);
   assert.equal(await page.locator('.sound-choice').count(), Number(language === 'zh'));
   if (await movie.evaluate(v => Boolean(v.canPlayType('video/mp4; codecs="avc1.640028"')))) {
@@ -283,10 +286,21 @@ async function checkHome(page, language, sample) {
     assert.ok(media[3] < 25);
     await movie.evaluate(v => { v.textTracks[0].mode = 'hidden'; });
     await page.waitForFunction(() => document.querySelector('.recording video').textTracks[0].cues?.length >= 12);
-    await page.locator('[data-device-time="21.19"]').click();
-    const paired = page.locator('.link-demo video');
+    await page.locator('#paired-workspace [data-device-time="44"]').click();
     await page.waitForFunction(() => {
-      const v = document.querySelector('.link-demo video');
+      const v = document.querySelector('#paired-workspace video');
+      return v.currentTime >= 44 && v.readyState >= 2 && !v.paused;
+    });
+    const writingDemo = page.locator('#paired-workspace video');
+    assert.equal(await writingDemo.evaluate(v => v.duration), 56);
+    await writingDemo.evaluate(v => { v.textTracks[0].mode = 'hidden'; });
+    await page.waitForFunction(() => document.querySelector('#paired-workspace video').textTracks[0].cues?.length >= 10);
+    await page.locator('#tab-questions').click();
+    assert(await writingDemo.evaluate(v => v.paused));
+    await page.locator('[data-device-time="21.19"]').click();
+    const paired = page.locator('#paired-questions video');
+    await page.waitForFunction(() => {
+      const v = document.querySelector('#paired-questions video');
       return v.currentTime >= 21.19 && v.readyState >= 2 && !v.paused;
     });
     assert.equal(await paired.evaluate(v => v.duration), 55);
@@ -309,7 +323,7 @@ async function checkHome(page, language, sample) {
     await page.locator('.short-grid a').last().click();
     const dialog = page.locator('#short-film');
     await page.waitForFunction(() => document.querySelector('.film-slot video')?.duration === 38);
-    await page.waitForFunction(() => document.querySelector('.link-demo video').paused);
+    await page.waitForFunction(() => document.querySelector('#paired-questions video').paused);
     await dialog.locator('button').click();
     await dialog.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => !document.querySelector('.film-slot video'));
@@ -403,7 +417,8 @@ export async function verifyReviewJourneys(browser, origin, release) {
     }
     const staticPage = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 844 } });
     await staticPage.goto(home);
-    assert.equal(await staticPage.locator('video track[src^="/Second-Mind/assets/videos/"][src$=".vtt"]').count(), 4);
+    assert.equal(await staticPage.locator('video track[src^="/Second-Mind/assets/videos/"][src$=".vtt"]').count(), 5);
+    assert.equal(await staticPage.locator('.device-clips figure:visible video').count(), 2);
     assert.equal(await staticPage.locator('.case-passage:visible').count(), 3);
     await staticPage.locator('#hero .try-now').click();
     await staticPage.waitForURL(home + 'try/');

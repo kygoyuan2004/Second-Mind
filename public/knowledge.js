@@ -1,5 +1,5 @@
-import { mountWriting, presentWritingDraft } from './knowledge-writing.js?v=2';
-import { mountDevicePanel } from './device-panel.js?v=3';
+import { mountWriting, presentWritingDraft } from './knowledge-writing.js?v=3';
+import { mountDevicePanel } from './device-panel.js?v=4';
 import { mountWorkspace } from './workspace.js?v=1';
 import { studyLesson } from './knowledge-lesson.js?v=2';
 import { mountKnowledgeImport } from './study-plan/knowledge-import.js?v=20260922-2';
@@ -7,7 +7,7 @@ import { mountInventory } from './knowledge-inventory.js?v=2';
 import { attachAnswerPreview, previewAnswer } from './knowledge-answer.js?v=2';
 import { recordedAnswer } from './knowledge-review-format.js?v=2';
 import { mountReview } from './knowledge-review.js?v=2';
-import { enhanceSourceLinks, createSourcePreview } from './knowledge-sources.js?v=20261227-workspace';
+import { enhanceSourceLinks, createSourcePreview } from './knowledge-sources.js?v=20261230-images';
 import { filesFromClipboard } from './knowledge-clipboard.js?v=1';
 
 const state = {
@@ -1595,6 +1595,16 @@ function appendHighlightedText(container, value, rawTerms) {
 }
 
 function renderSearchResult(result, mode) {
+  const pictures = result.passages?.filter(item => item.basis === 'ocr') || [];
+  if (!pictures.length) return renderSearchCard(result, mode);
+  const body = result.passages.find(item => item.basis !== 'ocr');
+  if (body) renderSearchCard({ ...result, snippet: body.quote, passages: [body] }, mode);
+  for (const picture of pictures) {
+    renderSearchCard({ ...result, heading: picture.headings?.at(-1) || '', snippet: picture.quote.slice(0, 230), passages: [picture] }, mode);
+  }
+}
+
+function renderSearchCard(result, mode) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'knowledge-search-result';
@@ -1611,11 +1621,19 @@ function renderSearchResult(result, mode) {
     button.append(snippet);
   }
   const passage = mode === 'keyword' ? result.passages?.[0] : undefined;
-  button.addEventListener('click', () => openSource(result.path, passage ? '' : result.heading || '', passage));
+  if (passage?.basis === 'ocr') {
+    const badge = document.createElement('small');
+    badge.className = 'image-text-label';
+    badge.textContent = '图片文字 · 第 ' + passage.line + ' 行 · 查看原图';
+    button.prepend(badge);
+  }
+  button.addEventListener('click', () => openSource(result.path, passage ? '' : result.heading || '', passage, button));
   elements.searchResults.append(button);
 }
 
+let waitingForImages;
 function abortSearch() {
+  waitingForImages = undefined;
   state.searchController?.abort();
   state.searchController = null;
   state.searchRequestId += 1;
@@ -1627,10 +1645,11 @@ function clearSearchResults() {
   if (elements.clearSearch) elements.clearSearch.disabled = true;
 }
 
-function renderSemanticSearchAction(query) {
+function renderSemanticSearchAction(query, partial = false) {
   const empty = document.createElement('div');
   empty.className = 'knowledge-search-empty';
-  empty.append(searchMessage(`未找到包含“${query}”的文件。`));
+  empty.append(searchMessage(partial ? '已搜索正文和当前可用的图片，索引完成后会自动再查一次。'
+    : `未找到包含“${query}”的文件。`));
   const button = document.createElement('button');
   button.type = 'button';
   button.id = 'knowledge-semantic-search';
@@ -1654,6 +1673,7 @@ async function runSearch(mode = 'keyword', requestedQuery = '') {
   }
 
   state.searchController?.abort();
+  waitingForImages = undefined;
   const requestId = state.searchRequestId + 1;
   state.searchRequestId = requestId;
   const controller = new AbortController();
@@ -1691,7 +1711,11 @@ async function runSearch(mode = 'keyword', requestedQuery = '') {
         return;
       }
     } else if (!results.length) {
-      renderSemanticSearchAction(query);
+      if (payload.imagesPending) {
+        waitingForImages = { query, requestId };
+        void reportImages();
+      }
+      renderSemanticSearchAction(query, payload.imagesPending);
       return;
     }
 
@@ -1707,8 +1731,64 @@ async function runSearch(mode = 'keyword', requestedQuery = '') {
   }
 }
 
+const ocrPanel = document.querySelector('#image-text-panel');
+const ocrStatus = document.querySelector('#image-text-status');
+const ocrDetail = document.querySelector('#image-text-detail');
+const ocrToggle = document.querySelector('#image-text-toggle');
+const ocrRefresh = document.querySelector('#image-text-refresh');
+let ocrTimer, ocrRequest = 0;
+async function reportImages(action) {
+  clearTimeout(ocrTimer);
+  const id = ++ocrRequest;
+  const context = knowledgeBaseId;
+  ocrRefresh.disabled = ocrToggle.disabled = true;
+  try {
+    const status = await api('/api/knowledge/image-text', action ? {
+      method: 'POST', body: JSON.stringify({ action }),
+    } : {});
+    if (!elements.findDialog.open || context !== knowledgeBaseId || id !== ocrRequest) return;
+    const missing = status.failed + status.empty + status.unresolved + status.unreadable;
+    ocrStatus.textContent = '图片文字 · ' + (!status.enabled ? '已关闭'
+      : status.running ? '正在识别 ' + status.processed + ' / ' + status.total
+      : status.issue ? '索引未完成，点此重试'
+      : status.total ? '已识别 ' + status.recognized + ' / ' + status.total + ' 张'
+      : '本机识别') + (missing ? ' · 有未识别项' : '');
+    ocrDetail.textContent = !status.enabled ? '开启后会在本机后台识别，首次处理需要一些时间。'
+      : status.running ? '索引尚未完成，部分图片可能暂时搜不到。'
+      : '没有识别到文字 ' + status.empty + ' 张，识别失败 ' + status.failed + ' 张，未定位的图片引用 '
+        + status.unresolved + ' 处，未读取的笔记 ' + status.unreadable + ' 篇。图片最大 12 MB、2000 万像素，笔记最大 2 MB。';
+    document.querySelector('#image-text-actions').hidden = state.session?.user?.role !== 'admin';
+    ocrToggle.disabled = false;
+    ocrToggle.textContent = status.enabled ? '关闭并清除缓存' : '开启图片文字搜索';
+    ocrToggle.dataset.action = status.enabled ? 'disable' : 'enable';
+    ocrRefresh.hidden = !status.enabled;
+    ocrRefresh.disabled = status.running;
+    if (status.running) ocrTimer = setTimeout(() => reportImages(), 1400);
+    else if (action === 'disable') clearSearchResults();
+    else if (waitingForImages) {
+      const { query, requestId } = waitingForImages;
+      waitingForImages = undefined;
+      if (state.searchRequestId === requestId && elements.searchInput.value.trim() === query) {
+        void runSearch('keyword', query);
+      }
+    }
+  } catch {
+    if (id !== ocrRequest) return;
+    ocrStatus.textContent = '图片文字 · 状态暂不可用';
+    ocrRefresh.disabled = ocrToggle.disabled = false;
+  }
+}
+ocrRefresh.addEventListener('click', () => reportImages('refresh'));
+ocrToggle.addEventListener('click', () => reportImages(ocrToggle.dataset.action));
+elements.findDialog.addEventListener('close', () => {
+  ocrRequest++;
+  clearTimeout(ocrTimer);
+  ocrPanel.open = false;
+  waitingForImages = undefined;
+});
 function showSearch(query) {
   elements.findDialog.showModal();
+  reportImages();
   if (query) {
     elements.searchInput.value = query;
     runSearch('keyword', query);
@@ -1730,6 +1810,9 @@ const sourcePreview = createSourcePreview({
   pathLabel: elements.sourcePath,
   content: elements.sourceContent,
   fileUrl: knowledgeFileLink,
+  imageUrl: passage => knowledgeUrl('/api/knowledge/image-source?' + new URLSearchParams({
+    note: passage.path, line: passage.line, image: passage.image, hash: passage.imageHash,
+  })),
   resolveUrl: (relativePath) => knowledgeUrl(`/api/knowledge/resolve?path=${encodeURIComponent(relativePath)}`),
   render: renderMarkdown,
   contextKey: () => JSON.stringify([knowledgeBaseId, state.session?.user?.id]),

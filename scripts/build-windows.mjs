@@ -1,3 +1,4 @@
+import { stageImageOcr } from './stage-image-ocr.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,6 +85,7 @@ for (const filename of ['package.json', 'package-lock.json', 'LICENSE']) {
 const npmCli = process.env.npm_execpath;
 if (!npmCli) throw new Error('Run this script with npm run desktop:build:win so npm_execpath is available.');
 await run(process.execPath, [npmCli, 'ci', '--omit=dev', '--ignore-scripts', '--include=optional', '--os=win32', '--cpu=x64', '--no-audit', '--no-fund'], backend);
+await stageImageOcr(backend);
 await ensureWindowsSdk();
 for (const name of await fs.readdir(path.join(backend, 'node_modules', '@anthropic-ai'))) {
   if (name.startsWith('claude-agent-sdk-') && name !== 'claude-agent-sdk-win32-x64') {

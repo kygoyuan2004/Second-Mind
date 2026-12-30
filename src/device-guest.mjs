@@ -1,3 +1,4 @@
+import { createDeviceWorkspace, workspaceCommands } from './device-workspace.mjs';
 import { citedEvidence } from './original/knowledge-evidence.mjs';
 import { randomUUID } from 'node:crypto';
 import { isInventoryRequest } from './original/knowledge-inventory.mjs';
@@ -14,8 +15,8 @@ function displayAnswer(task) {
     if (!Object.hasOwn(cited, id)) return '〔原文未核验〕';
     if (!numbers.has(id)) {
       if (sources.length === 12) return '';
-      const { path, line, quote } = cited[id];
-      sources.push({ path: cut(path, 320), line: Number.isSafeInteger(line) ? line : 0, quote: cut(quote, 700) });
+      const { path, line, quote, basis } = cited[id];
+      sources.push({ path: cut(path, 320), line: Number.isSafeInteger(line) ? line : 0, quote: (basis === 'ocr' ? '图片文字 · ' : '') + cut(quote, 700) });
       numbers.set(id, sources.length);
     }
     return '〔' + numbers.get(id) + '〕';
@@ -52,7 +53,8 @@ export function guestModels(status, selection) {
 // The peer never selects a user, vault, tool, file, or conversation.
 // Only emit display text. In particular, never forward a raw task, error,
 // provider configuration, or event stream to a linked browser.
-export function createGuest({ context, createTask, ai, model, effort, modelCatalogRevision, menu, accessRevision, now }) {
+export function createGuest({ context, createTask, ai, model, effort, modelCatalogRevision, menu, accessRevision, now,
+  workspace = false, status, valid = () => true }) {
   const userId = 'paired:' + randomUUID();
   const { manager, store } = context;
   let closed = false;
@@ -63,6 +65,15 @@ export function createGuest({ context, createTask, ai, model, effort, modelCatal
   let conversationId;
   let prompt = '';
   let selected = menu && { index: menu.index, effort: menu.effort };
+  function select(choice) {
+    if (choice === undefined) return selected;
+    if (!menu || choice?.revision !== accessRevision || !Number.isSafeInteger(choice.index) ||
+        !menu.rows[choice.index]?.efforts.includes(choice.effort)) return null;
+    return { index: choice.index, effort: choice.effort };
+  }
+  const desk = workspace && createDeviceWorkspace({
+    context, userId, createTask, menu: ai ? menu : null, status, select, valid,
+  });
   function options() {
     if (!menu || !ai || closed) return undefined;
     return { ...selected, models: menu.rows.map(({ label, efforts, initial }) => ({ label, efforts, initial })) };
@@ -93,14 +104,16 @@ export function createGuest({ context, createTask, ai, model, effort, modelCatal
   }
   function close() {
     closed = true;
+    if (desk) desk.close();
     if (taskId) {
       try { manager.cancel(userId, taskId); } catch { /* Task has already expired. */ }
     }
     forget();
   }
-  async function handle({ op, text, seen, choice }) {
+  async function handle(message) {
+    const { op, text, seen, choice } = message;
     if (closed) return { error: 'CLOSED' };
-    if (op === 'poll' || op === 'join') return view(seen);
+    if (op === 'poll' || op === 'join') return { ...view(seen), ...(desk && desk.view(message.workSeen)) };
     if (busy) return { error: 'BUSY' };
     const active = task();
     if (op === 'cancel') {
@@ -108,6 +121,13 @@ export function createGuest({ context, createTask, ai, model, effort, modelCatal
       return view();
     }
     if (active && !finished.has(active.status)) return { error: 'BUSY' };
+    if (workspaceCommands.has(op)) {
+      if (!desk || message.known !== accessRevision) return { error: 'DENIED' };
+      busy = true;
+      try { return await desk.handle(message); }
+      finally { busy = false; }
+    }
+    if (desk && desk.running()) return { error: 'BUSY' };
     if (op === 'new') { forget(); return view(); }
     if (!['search', 'ask'].includes(op) || (op === 'ask' && !ai)) return { error: 'DENIED' };
     const input = typeof text === 'string' ? text.trim() : '';
@@ -122,12 +142,8 @@ export function createGuest({ context, createTask, ai, model, effort, modelCatal
           path: cut(hit.path, 320), snippet: cut(hit.snippet, 700),
         })) };
       }
-      let activeChoice = selected;
-      if (choice !== undefined) {
-        if (!menu || choice?.revision !== accessRevision || !Number.isSafeInteger(choice.index) ||
-            !menu.rows[choice.index]?.efforts.includes(choice.effort)) return { error: 'CHOICE' };
-        activeChoice = { index: choice.index, effort: choice.effort };
-      }
+      const activeChoice = select(choice);
+      if (choice !== undefined && !activeChoice) return { error: 'CHOICE' };
       const body = { kind: 'qa', taskMode: 'normal', prompt: input, webSearch: false,
         model: activeChoice ? menu.rows[activeChoice.index].model : model,
         modelCatalogRevision: menu?.revision ?? modelCatalogRevision, effort: activeChoice?.effort ?? effort, conversationId };
@@ -147,5 +163,5 @@ export function createGuest({ context, createTask, ai, model, effort, modelCatal
       busy = false;
     }
   }
-  return { close, handle, options };
+  return { close, handle, options, media: desk ? desk.media : undefined };
 }

@@ -2,6 +2,7 @@
 """Transcribe one temporary audio file without retaining audio or transcript."""
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -17,6 +18,9 @@ def main() -> int:
     parser.add_argument("--model", default="small")
     parser.add_argument("--language", default="zh")
     args = parser.parse_args()
+    if os.environ.get("SECOND_MIND_PAIRED_SECONDS"):
+        from paired_audio import paired_audio
+        args.audio_file = paired_audio(args.audio_file, int(os.environ["SECOND_MIND_PAIRED_SECONDS"]))
 
     model = WhisperModel(prepare_model(args.model), device="cpu", compute_type="int8")
     print("SECOND_MIND_MODEL_READY", file=sys.stderr, flush=True)

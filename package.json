@@ -1,7 +1,7 @@
 {
   "name": "second-mind",
   "desktopName": "second-mind.desktop",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Self-hosted Obsidian knowledge workspace powered by the Claude Agent SDK",
   "type": "module",
   "license": "MIT",
@@ -41,11 +41,14 @@
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.247",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@tesseract.js-data/chi_sim": "1.0.0",
     "dompurify": "3.5.2",
+    "image-size": "2.4.0",
     "katex": "0.18.10",
     "marked": "18.0.7",
     "qrcode-generator": "2.0.4",
     "tavily-mcp": "0.2.22",
+    "tesseract.js": "7.0.0",
     "tweetnacl": "1.0.3",
     "zod": "4.6.7"
   },

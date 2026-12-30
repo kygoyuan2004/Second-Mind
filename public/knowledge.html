@@ -14,8 +14,8 @@
     <link rel="preload" as="style" href="/study-plan/sync.css?v=20260922-1">
     <link rel="preload" as="style" href="/knowledge-config-entry.css">
     <link rel="preload" as="style" href="/knowledge-review.css?v=4">
-    <link rel="stylesheet" href="/workspace.css?v=4">
-    <link rel="stylesheet" href="/device-panel.css?v=2">
+    <link rel="stylesheet" href="/workspace.css?v=5">
+    <link rel="stylesheet" href="/device-panel.css?v=3">
   </head>
   <body class="knowledge-body">
     <a class="skip-link" href="#knowledge-main">跳到知识库</a>
@@ -165,6 +165,11 @@
               <div><strong id="knowledge-state-title">准备就绪</strong><p id="knowledge-state-message">输入问题后开始检索与核验。</p></div>
             </div>
             <a class="sm-connect" href="/admin-config.html">连接模型</a>
+            <button id="writing-open" class="knowledge-tool" type="button" aria-haspopup="dialog" aria-controls="writing-picker" title="切换日记与笔记模板">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M10 9v11"/>
+              </svg>模板
+            </button>
             <button id="knowledge-find" class="knowledge-tool" type="button" aria-haspopup="dialog">搜原文</button>
             <button id="knowledge-review-open" class="knowledge-tool" type="button" aria-haspopup="dialog">回顾</button>
             <button id="knowledge-stop" type="button" aria-label="停止当前任务" title="停止当前任务" hidden>停止任务</button>
@@ -245,6 +250,11 @@
           <h2 id="writing-heading">选择模板</h2>
           <button type="button" id="writing-close" aria-label="关闭模板选择">×</button>
         </header>
+        <div id="writing-types" role="group" aria-label="模板类别">
+          <button type="button" data-writing-kind="diary" aria-pressed="true">日记模板</button>
+          <button type="button" data-writing-kind="scratch" aria-pressed="false">笔记模板</button>
+        </div>
+        <p id="writing-usage"></p>
         <div id="writing-list"></div>
         <p id="writing-info" role="status"></p>
         <div class="writing-files">
@@ -305,7 +315,16 @@
           <h2 id="knowledge-find-title">搜索当前知识库</h2>
           <button type="button" aria-label="关闭搜索">×</button>
         </header>
-        <p>直接匹配文件名和正文。关键词检索不调用模型。</p>
+        <p>搜索文件名、正文和图片中的文字。关键词搜索不调用大模型。</p>
+        <details id="image-text-panel">
+          <summary><span id="image-text-status" role="status">图片文字 · 本机识别</span></summary>
+          <p>只识别笔记引用的本地 JPG、PNG、GIF 和 WebP 图片。识别文字缓存在本机。问 AI 时，相关片段可能发送到你选择的模型，原图不会自动上传。公式和小字请对照原图。</p>
+          <p id="image-text-detail"></p>
+          <div id="image-text-actions" hidden>
+            <button type="button" id="image-text-refresh">刷新索引</button>
+            <button type="button" id="image-text-toggle">关闭并清除缓存</button>
+          </div>
+        </details>
         <section id="knowledge-search-panel" class="knowledge-search-panel">
           <div class="knowledge-section-heading">
             <strong>快速检索</strong><small>直接返回候选</small>
@@ -367,6 +386,6 @@
     <script src="/vendor/katex/katex.min.js?v=0.18.1"></script>
     <script src="/vendor/katex/auto-render.min.js?v=0.18.1"></script>
     <script src="/agent-render.js?v=2"></script>
-    <script type="module" src="/knowledge.js?v=20261228-writing"></script>
+    <script type="module" src="/knowledge.js?v=20261230-device"></script>
   </body>
 </html>

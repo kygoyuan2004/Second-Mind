@@ -892,8 +892,11 @@ export class KnowledgeStore {
     return pending;
   }
 
-  async saveDraft(userId, id, changes = {}) {
-    return this.queueSave(() => this.saveDraftSerial(userId, id, changes));
+  async saveDraft(userId, id, changes = {}, canCommit) {
+    return this.queueSave(() => {
+      if (canCommit && !canCommit()) throw knowledgeError(403, '设备授权已改变。', 'DENIED');
+      return this.saveDraftSerial(userId, id, changes, canCommit);
+    });
   }
 
   // Rebase a stale append only at the writer's request. This changes the private
@@ -927,7 +930,7 @@ export class KnowledgeStore {
     });
   }
 
-  async saveDraftSerial(userId, id, changes = {}) {
+  async saveDraftSerial(userId, id, changes = {}, canCommit) {
     // A receipt written before rename lets retries recover a successful file write
     // even if the process exited before removing the draft or replying to the caller.
     let receiptFile;
@@ -1090,6 +1093,10 @@ export class KnowledgeStore {
           throw knowledgeError(409, '这篇日记已变化，请保留新增内容并重新生成预览。', 'DRAFT_CONFLICT');
         }
       }
+      if (canCommit && draft.kind === 'plan' && await this.currentHash(targetRelative) !== draft.sourceHash) {
+        throw knowledgeError(409, '计划已改变，请保留编辑后重新生成预览。', 'DRAFT_CONFLICT');
+      }
+      if (canCommit && !canCommit()) throw knowledgeError(403, '设备授权已改变。', 'DENIED');
       await fsp.rename(noteTemporary, target);
     } catch (error) {
       await fsp.rm(noteTemporary, { force: true }).catch(() => {});

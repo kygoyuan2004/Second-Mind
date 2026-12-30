@@ -76,7 +76,10 @@ Authenticated retrieval routes:
 | Method and route | Purpose |
 |---|---|
 | `GET /api/knowledge/status?knowledgeBaseId=ID` | Selected base, model catalog, retrieval, WebSearch, modes, and active task |
-| `GET /api/knowledge/search?knowledgeBaseId=ID&q=TEXT&mode=keyword&limit=30` | Search with `keyword`, `semantic`, or `hybrid` route |
+| `GET /api/knowledge/search?knowledgeBaseId=ID&q=TEXT&mode=keyword&limit=30` | Search with `keyword`, `semantic`, or `hybrid` route. Keyword and hybrid results may include `basis: "ocr"` passages with image and note line. Keyword results may set `imagesPending` during indexing. |
+| `GET /api/knowledge/image-text?knowledgeBaseId=ID` | Local image index progress and counts, without recognized text |
+| `POST /api/knowledge/image-text?knowledgeBaseId=ID` | Administrator action `{"action":"refresh"}`, `enable` or `disable`. Disabling removes this Vault's OCR cache. |
+| `GET /api/knowledge/image-source?knowledgeBaseId=ID&note=PATH&line=N&image=PATH&hash=HASH` | Read a cited embedded raster after checking the current allowed note, line and file hash |
 | `GET /api/knowledge/file?knowledgeBaseId=ID&path=RELATIVE_PATH` | Read an allowed Vault file |
 | `HEAD /api/knowledge/file?...` | Read file metadata without the body |
 
@@ -139,7 +142,7 @@ SSE frames contain monotonically increasing numeric IDs. `Last-Event-ID` resumes
 
 ## Note and diary templates
 
-All writing routes require an authenticated workspace session. Pass `knowledgeBaseId` to select the Vault. Paired guests retain their existing read-only search and optional Q&A access.
+All writing routes require an authenticated workspace session. Pass `knowledgeBaseId` to select the Vault. Paired devices do not use these authenticated HTTP routes. Their separate encrypted channel at `/link/channel` defaults to search. An explicit writing and media grant enables templates, draft preview, confirmed saves and recording uploads for the current Vault. AI is a separate grant. Video notes require both grants and an eligible model. A permission change invalidates the previous grant's transfer and draft handles. See [device permissions](device-link.md).
 
 | Request | Result |
 | --- | --- |

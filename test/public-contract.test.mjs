@@ -14,7 +14,7 @@ test('the workspace keeps the published controls, mark and current stylesheet', 
     'knowledge-model', 'knowledge-effort', 'knowledge-task-mode', 'knowledge-transcript',
     'knowledge-form', 'knowledge-prompt', 'knowledge-send', 'knowledge-source-dialog',
     'knowledge-clip', 'knowledge-review', 'knowledge-review-open',
-    'writing-choose', 'writing-picker', 'writing-direct', 'writing-original',
+    'writing-open', 'writing-types', 'writing-choose', 'writing-picker', 'writing-direct', 'writing-original',
   ]) {
     assert.match(html, new RegExp(`id=["']${id}["']`), id);
   }
@@ -23,8 +23,8 @@ test('the workspace keeps the published controls, mark and current stylesheet', 
   assert.match(html, /\/knowledge\.css\?v=21/);
   assert.match(html, /\/agent-render\.js\?v=2/);
   assert.match(html, /\/knowledge-review\.css\?v=4/);
-  assert.match(html, /\/knowledge\.js\?v=20261228-writing/);
-  assert.match(html, /href="\/workspace\.css\?v=4"/);
+  assert.match(html, /\/knowledge\.js\?v=20261230-device/);
+  assert.match(html, /href="\/workspace\.css\?v=5"/);
   assert.match(html, /class="sm-seal"[^>]*src="\.\/workspace-mark\.svg"/);
   assert.match(html, /<h1>Second Mind<\/h1>/);
   const index = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');

@@ -1243,6 +1243,34 @@ export async function createApp(configInput, dependencies = {}) {
         const draft = await context.manager.createWritingDraft(userId, body);
         return json(res, 201, withContextIdentity(draft, context));
       }
+      if (pathname === '/api/knowledge/image-text' && ['GET', 'POST'].includes(req.method)) {
+        const context = resolveKnowledgeContext(requestKnowledgeBaseId(url));
+        const index = context.store.imageText;
+        if (!index) throw httpError(503, '当前知识库暂不支持图片文字搜索。', 'OCR_UNAVAILABLE');
+        if (req.method === 'POST') {
+          requireAdministrator(user);
+          const body = await readJson(req, 2048);
+          if (body.action === 'refresh') void index.refresh();
+          else if (body.action === 'enable' || body.action === 'disable') await index.setEnabled(body.action === 'enable');
+          else throw httpError(400, '请选择有效的图片索引操作。', 'OCR_ACTION');
+        }
+        // A freshly opened workspace may still be waiting for its startup timer.
+        // Start the same scan now so a visible status panel keeps polling.
+        const progress = index.status();
+        if (progress.enabled && !progress.running && !progress.scannedAt) void index.refresh();
+        return json(res, 200, withContextIdentity(index.status(), context));
+      }
+      if (pathname === '/api/knowledge/image-source' && req.method === 'GET') {
+        const context = resolveKnowledgeContext(requestKnowledgeBaseId(url));
+        const info = await context.store.imageText?.source({
+          note: url.searchParams.get('note') || '', line: Number(url.searchParams.get('line')),
+          image: url.searchParams.get('image') || '', hash: url.searchParams.get('hash') || '',
+        });
+        if (!info) throw httpError(409, '图片或原笔记已变动，请重新搜索后核对。', 'OCR_SOURCE_CHANGED');
+        res.writeHead(200, { ...securityHeaders(), 'Cache-Control': 'no-store', 'Content-Type': info.type,
+          'X-Content-Type-Options': 'nosniff', 'Content-Length': info.bytes.length });
+        return res.end(info.bytes);
+      }
       if (pathname === '/api/knowledge/search' && req.method === 'GET') {
         const context = resolveKnowledgeContext(requestKnowledgeBaseId(url));
         const mode = url.searchParams.get('mode') || 'keyword';
@@ -1254,6 +1282,7 @@ export async function createApp(configInput, dependencies = {}) {
         const result = mode === 'keyword'
           ? { route: 'keyword', query: query.trim(),
               results: await context.store.keywordSearch(query, searchOptions),
+              ...(context.store.imageText?.status().running ? { imagesPending: true } : {}),
               diagnostics: { liveScan: true, embeddingUsed: false, rerankerUsed: false } }
           : mode === 'semantic'
             ? await context.store.semanticSearch(query, searchOptions)

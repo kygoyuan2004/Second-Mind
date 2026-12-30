@@ -983,3 +983,33 @@ body:has(#tour-player[open]) { overflow:hidden; }
   .writing-copy strong { font-size: 1rem; }
   .writing-copy > span { display: none; }
 }
+
+/* Keep the pairing walkthrough and the writing demo in the same space. */
+.device-clips { min-width: 0; }
+.device-switch {
+  display: flex; gap: 6px; width: fit-content; max-width: 100%; margin-bottom: 16px;
+  padding: 4px; background: var(--raised); border-radius: 13px;
+}
+.device-switch button {
+  font: inherit; font-weight: 550; font-size: .94rem; border: none; border-radius: 10px;
+  padding: 9px 16px; background: transparent; color: var(--ink-soft); min-height: 42px;
+}
+.device-switch small { margin-inline-start: .7em; font: .8rem var(--mono); color: var(--ink-faint); }
+.device-switch button[aria-selected=true] {
+  background: var(--surface); color: var(--accent); box-shadow: 0 1px 4px #23365015;
+}
+.device-switch button[aria-selected=true] small { color: inherit; }
+.device-switch button:hover { color: var(--accent); }
+.device-clips .device-times { gap: 3px 16px; }
+.device-instructions h2 span { color: var(--accent); }
+.device-instructions .bounds { padding-top: 16px; border-top: 1px solid var(--line); }
+.device-instructions li { text-wrap: pretty; }
+@media (max-width: 580px) {
+  .device-switch { display: grid; width: 100%; grid-template-columns: 1fr 1fr; }
+  .device-switch button { padding: 8px 2px; font-size: .88rem; }
+  .device-switch small { font-size: .72rem; }
+  :lang(en) .device-switch small { display: none; }
+  .device-clips .device-times { display: grid; grid-template-columns: repeat(3,1fr); gap: 0 2px; }
+  .device-clips .device-times button { font-size: .79rem; line-height: 1.35; }
+  .device-clips .device-times span { display: block; font-size: .76rem; }
+}

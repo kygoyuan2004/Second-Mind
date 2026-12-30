@@ -53,7 +53,7 @@
             <div class="front-copy">
               <p class="front-line">你的 Obsidian 知识工作台</p>
               <h1 id="hero-title">问自己的笔记，<br>答案<span>有出处。</span></h1>
-              <p class="front-lede">只记得一个结论，想不起写在哪一篇？问一句，AI 会翻查你的笔记。点开回答里的引用，就能核对当时写下的原话。</p>
+              <p class="front-lede">只记得一句话，想不起它在哪篇笔记、哪张截图里？让 AI 帮你找。点开引文，回到原文或原图核对。</p>
               <div class="actions">
                 <a class="button try-now" href="/Second-Mind/try/">体验 AI 问答 <span aria-hidden="true">→</span></a>
               <a class="button primary" href="/Second-Mind/download/">下载应用</a>
@@ -145,7 +145,7 @@
         <div class="short-list">
           <div class="short-title">
             <h3>接着看你感兴趣的操作</h3>
-            <a href="#devices">手机如何选择模型？ →</a>
+            <a href="#devices">看手机写作与问答 →</a>
           </div>
           <div class="short-grid">
             <a href="/Second-Mind/assets/videos/demo-citation.mp4" data-film="从引文摘到「我的回顾」">
@@ -240,32 +240,55 @@
         </dialog>
       </section>
       <section id="devices" class="section shell link-demo" data-sync-key="devices" aria-labelledby="devices-title">
-        <div>
-          <p class="edition">设备连接 · 本地预览</p>
-          <h2 id="devices-title">笔记在电脑，<span>手机接着问</span></h2>
+        <div class="device-instructions">
+          <p class="edition">配对设备 · 0.5.0</p>
+          <h2 id="devices-title">笔记在电脑，<span>手机接着写。</span></h2>
           <ol>
-            <li>在电脑打开「连接设备」，为当前知识库生成邀请。</li>
-            <li>手机扫码，或在浏览器打开主机地址、输入六位配对码。核对数字后，电脑确认。</li>
-            <li>主机允许 AI 后，在手机、平板或电脑的输入框下选择获准的模型和可用的思考强度。</li>
+            <li>电脑点「连接设备」，手机扫码。也能打开主机地址，输入六位配对码。核对数字后再授权。</li>
+            <li>勾选「我的设备 · 写作与媒体」，就能选模板、续写日记、列计划、口述随心记。</li>
+            <li>再选「允许使用 AI」，手机就能换模型和思考强度。主机有媒体组件和图片模型时，还可以整理视频。</li>
           </ol>
-          <p class="bounds">仅在可信局域网或已接通的专用网络内使用。远端只读，无需安装或复制密钥。模型调用使用主机的额度。</p>
+          <p class="bounds">默认只读搜索。写作授权后，手机确认保存就会写入电脑。只在可信网络中授权自己的设备。AI 使用主机额度。</p>
         </div>
-        <figure>
-          <video aria-label="笔记在电脑，手机接着问" width="1536" height="960" controls playsinline preload="none" poster="/Second-Mind/assets/videos/device-link.jpg" src="/Second-Mind/assets/videos/device-link.mp4">
-            <track kind="captions" src="/Second-Mind/assets/videos/device-link-zh.vtt" srclang="zh" label="中文">
-            <a href="/Second-Mind/assets/videos/device-link.mp4">笔记在电脑，手机接着问</a>
-          </video>
-          <figcaption>
-            <div class="device-times interactive">
-              <button type="button" data-device-time="0"><span>00:00</span>配对</button>
-              <button type="button" data-device-time="17.51"><span>00:17</span>选模型</button>
-              <button type="button" data-device-time="21.19"><span>00:21</span>思考强度</button>
-              <button type="button" data-device-time="34.75"><span>00:34</span>换档追问</button>
-              <button type="button" data-device-time="46.84"><span>00:46</span>关闭 AI</button>
-            </div>
-            55 秒双端实录 · 手机尺寸浏览器与 Qwen4-Max。配对后没有倒计时，任一端都能断开。
-          </figcaption>
-        </figure>
+        <div class="device-clips" data-tabs>
+          <div class="device-switch" role="tablist" aria-label="选择配对设备演示">
+            <button type="button" role="tab" id="tab-workspace" aria-controls="paired-workspace" aria-selected="true" tabindex="0">写作与媒体<small>0:56</small></button>
+            <button type="button" role="tab" id="tab-questions" aria-controls="paired-questions" aria-selected="false" tabindex="-1">配对与问答<small>0:55</small></button>
+          </div>
+          <figure id="paired-workspace" role="tabpanel" aria-labelledby="tab-workspace">
+            <video aria-label="手机写日记、整理视频，在电脑上核对图片引文" width="1536" height="960" controls playsinline preload="none" poster="/Second-Mind/assets/videos/device-writing.jpg" src="/Second-Mind/assets/videos/device-writing.mp4">
+              <track kind="captions" src="/Second-Mind/assets/videos/device-writing-zh.vtt" srclang="zh" label="中文">
+              <a href="/Second-Mind/assets/videos/device-writing.mp4">手机写日记、整理视频，在电脑上核对图片引文</a>
+            </video>
+            <figcaption>
+              <div class="device-times interactive">
+                <button type="button" data-device-time="0"><span>00:00</span>授权</button>
+                <button type="button" data-device-time="5"><span>00:05</span>日记</button>
+                <button type="button" data-device-time="16"><span>00:16</span>计划</button>
+                <button type="button" data-device-time="21"><span>00:21</span>转写</button>
+                <button type="button" data-device-time="26"><span>00:26</span>视频笔记</button>
+                <button type="button" data-device-time="44"><span>00:44</span>图片检索</button>
+              </div>
+              浏览器模拟手机 · Qwen4-Max 实测。示例数据，已剪短等待并校对转写。
+            </figcaption>
+          </figure>
+          <figure id="paired-questions" role="tabpanel" aria-labelledby="tab-questions">
+            <video aria-label="笔记在电脑，手机接着问" width="1536" height="960" controls playsinline preload="none" poster="/Second-Mind/assets/videos/device-link.jpg" src="/Second-Mind/assets/videos/device-link.mp4">
+              <track kind="captions" src="/Second-Mind/assets/videos/device-link-zh.vtt" srclang="zh" label="中文">
+              <a href="/Second-Mind/assets/videos/device-link.mp4">笔记在电脑，手机接着问</a>
+            </video>
+            <figcaption>
+              <div class="device-times interactive">
+                <button type="button" data-device-time="0"><span>00:00</span>配对</button>
+                <button type="button" data-device-time="17.51"><span>00:17</span>选模型</button>
+                <button type="button" data-device-time="21.19"><span>00:21</span>思考强度</button>
+                <button type="button" data-device-time="34.75"><span>00:34</span>换档追问</button>
+                <button type="button" data-device-time="46.84"><span>00:46</span>关闭 AI</button>
+              </div>
+              配对与问答 · 旧版界面实录。手机尺寸浏览器与 Qwen4-Max，连接后没有倒计时。
+            </figcaption>
+          </figure>
+        </div>
       </section>
       <section id="inside" class="section shell inside" data-sync-key="inside" aria-labelledby="leaf-name">
         <div class="leaf-example">

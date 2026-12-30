@@ -1,4 +1,6 @@
-export function passageHeadings(text, lineNumber) {
+// Optional targets let the image index resolve every embed in one pass,
+// including for lecture notes containing hundreds of slides.
+export function passageHeadings(text, lineNumber, targets) {
   const headings = [];
   let fence = '';
   let frontmatter = false;
@@ -19,6 +21,7 @@ export function passageHeadings(text, lineNumber) {
       headings.length = heading[1].length;
       headings[headings.length - 1] = heading[2].replace(/\s+#+\s*$/u, '').trim();
     }
+    if (targets?.has(index + 1)) targets.set(index + 1, headings.filter(Boolean));
   }
   return headings.filter(Boolean);
 }

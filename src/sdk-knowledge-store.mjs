@@ -1,3 +1,5 @@
+import { ImageTextIndex, mergeImageHits } from './image-text.mjs';
+import { VaultPathPolicy } from './path-policy.mjs';
 import { isToolCache } from './path-policy.mjs';
 import { markPublicMessage } from './public-errors.mjs';
 import crypto from 'node:crypto';
@@ -13,8 +15,37 @@ export class SdkKnowledgeStore extends KnowledgeStore {
     super({ root: config.vaultPath, draftRoot: config.draftDir,
       auditFile: config.auditFile, index, requireStructure: false });
     this.config = config;
+    this.readPolicy = new VaultPathPolicy(config.vaultPath, config.excludedPaths);
+    this.imageText = new ImageTextIndex({ policy: this.readPolicy, dataDir: config.dataDir });
     this.legacyConfig = legacyConfig;
     this.recoveryRoot = path.join(config.dataDir, 'recovery');
+  }
+
+  async initialize() {
+    await this.readPolicy.initialize();
+    await this.imageText.initialize();
+    return super.initialize();
+  }
+
+  async keywordSearch(query, options = {}) {
+    const results = await super.keywordSearch(query, options);
+    if (options.textOnly) return results;
+    const hits = await this.imageText.search(query, { signal: options.signal });
+    return mergeImageHits(results, hits, options.limit);
+  }
+
+  async search(query, options = {}) {
+    const results = await super.search(query, { ...options, textOnly: true });
+    if (options.textOnly) return results;
+    const hits = await this.imageText.search(query, { signal: options.signal, fuzzy: true });
+    return mergeImageHits(results, hits, options.limit);
+  }
+
+  async hybridSearch(query, options = {}) {
+    const base = await super.hybridSearch(query, { ...options, textOnly: true });
+    const hits = await this.imageText.search(query, { signal: options.signal, fuzzy: true });
+    if (!hits.length) return base;
+    return { ...base, results: mergeImageHits(base.results, hits, options.limit || (base.exhaustive ? Infinity : 30)) };
   }
 
   async assertPathNoSymlinks(relative) {
@@ -80,11 +111,11 @@ export class SdkKnowledgeStore extends KnowledgeStore {
     }
   }
 
-  async saveDraftSerial(userId, id, changes = {}) {
+  async saveDraftSerial(userId, id, changes = {}, canCommit) {
     let record;
     try { record = await this.readDraft(userId, id); }
     catch (error) {
-      if (changes.operationId && error.status === 404) return super.saveDraftSerial(userId, id, changes);
+      if (changes.operationId && error.status === 404) return super.saveDraftSerial(userId, id, changes, canCommit);
       throw error;
     }
     const { draft } = record;
@@ -125,6 +156,6 @@ export class SdkKnowledgeStore extends KnowledgeStore {
         createdAt: new Date().toISOString(), sha256: crypto.createHash('sha256').update(content).digest('hex'),
       }), { flag: 'wx', mode: 0o600 });
     }
-    return super.saveDraftSerial(userId, id, changes);
+    return super.saveDraftSerial(userId, id, changes, canCommit);
   }
 }

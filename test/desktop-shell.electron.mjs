@@ -41,6 +41,8 @@ test('Electron shell runs the real local backend, isolates remote connections, a
   const vault = path.join(fixture, '中文 知识库');
   await fs.mkdir(path.join(vault, '.obsidian'), { recursive: true });
   await fs.writeFile(path.join(vault, '测试笔记.md'), '# 桌面测试\n\n这是关键词检索与文件路径测试。\n');
+  await fs.writeFile(path.join(vault, '课堂投影片.md'), '# 第二组\n\n![[课件.png]]\n');
+  await fs.copyFile(new URL('./fixtures/ocr-slide.png', import.meta.url), path.join(vault, '课件.png'));
   first = await mockServer(t, 'Server A');
   second = await mockServer(t, 'Server B');
   const env = { ...process.env, SECOND_MIND_DESKTOP_STATE_ROOT: path.join(fixture, 'state') };
@@ -163,6 +165,21 @@ test('Electron shell runs the real local backend, isolates remote connections, a
   // An already open desktop can offer a link without reloading the draft.
   // A separate ephemeral partition acts as the second device on loopback.
   await localPage.fill('#knowledge-prompt', '保留这一行草稿');
+  await localPage.click('#writing-open');
+  await localPage.click('[data-writing-kind="scratch"]');
+  await localPage.click('[data-template="reading"]');
+  await expect(localPage.locator('#knowledge-prompt')).toHaveValue('保留这一行草稿');
+  // Use the shipped offline OCR worker and data, including packaged builds.
+  await expect(localPage.locator('#knowledge-send')).toHaveText('搜原文');
+  await localPage.fill('#knowledge-prompt', '先建立索引');
+  await localPage.click('#knowledge-send');
+  await expect(localPage.locator('#image-text-status')).toContainText('已识别 1 / 1', { timeout: 30000 });
+  await localPage.locator('.image-text-label').first().click();
+  await expect.poll(() => localPage.locator('.image-proof img').evaluate(img => img.naturalWidth)).toBe(960);
+  await expect(localPage.locator('.image-proof')).toContainText('关键词查找');
+  await localPage.keyboard.press('Escape');
+  await localPage.keyboard.press('Escape');
+  await localPage.fill('#knowledge-prompt', '保留这一行草稿');
   await page.locator('#connections-button').click();
   await page.locator('#host-devices').click();
   await expect(localPage.locator('#pd-off')).toBeVisible({ timeout: 10000 });
@@ -188,6 +205,8 @@ test('Electron shell runs the real local backend, isolates remote connections, a
   await page.click('#use-local-button');
   await expect(localPage.locator('#pd-compare')).toHaveText(comparison, { timeout: 8000 });
   await expect(localPage.locator('#pd-ai')).not.toBeChecked();
+  await expect(localPage.locator('#pd-workspace')).not.toBeChecked();
+  await localPage.check('#pd-workspace');
   await localPage.click('#pd-approve');
   await expect(localPage.locator('#pd-active')).toBeVisible();
   await page.click('#connections-button');
@@ -198,6 +217,17 @@ test('Electron shell runs the real local backend, isolates remote connections, a
   await guest.click('#send');
   await expect(guest.locator('.source').first()).toContainText('测试笔记.md');
   await guest.screenshot({ path: path.join(build, 'desktop-paired.png') });
+  await guest.click('[data-tool="diary"]');
+  await guest.selectOption('#template', 'three-lines');
+  await guest.fill('#query', '配对设备写作测试');
+  await expect(guest.locator('#make')).toHaveText('预览');
+  await guest.click('#make');
+  await expect(guest.locator('#draft[open]')).toBeVisible();
+  await expect(guest.locator('#draft-content')).toHaveValue(/配对设备写作测试/);
+  await guest.click('#save');
+  await expect(guest.locator('#work-message')).toContainText('已保存到');
+  const receipt = (await guest.locator('#work-message').innerText()).replace(/^已保存到 /, '');
+  assert.match(await fs.readFile(path.join(vault, receipt), 'utf8'), /配对设备写作测试/);
   await guest.click('#leave');
   await page.click('#connections-button');
   await page.click('#use-local-button');

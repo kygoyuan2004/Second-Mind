@@ -89,3 +89,9 @@
   #pair-dialog .pd-manual > div > span { width: 46px; }
   #pair-dialog code { font-size: 12px; }
 }
+
+#pair-dialog .pd-ai { margin-bottom: 12px; padding: 10px 12px; border-radius: 10px; background: var(--wash); }
+#pair-dialog .pd-ai:has(input:checked) { background: var(--selected); }
+#pair-dialog .pd-ai input { flex: none; width: 18px; height: 18px; margin-top: 2px; accent-color: var(--pen); }
+#pair-dialog .pd-ai small { font-size: 13px; line-height: 1.55; }
+#pair-dialog .pd-row { position: sticky; bottom: 0; padding-block: 8px; background: var(--paper); }

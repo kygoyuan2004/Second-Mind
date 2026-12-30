@@ -53,7 +53,7 @@
             <div class="front-copy">
               <p class="front-line">Your Obsidian workspace</p>
               <h1 id="hero-title">Ask your notes.<br><span>See the source.</span></h1>
-              <p class="front-lede">Remember the idea but lost the page? Ask a question, then open the citation to see exactly what you wrote.</p>
+              <p class="front-lede">Remember a phrase but not the note or screenshot? Ask your library, then open a citation to check the text or image.</p>
               <div class="actions">
                 <a class="button try-now" href="/Second-Mind/en/try/">Try a question <span aria-hidden="true">→</span></a>
               <a class="button primary" href="/Second-Mind/en/download/">Download</a>
@@ -144,7 +144,7 @@
         <div class="short-list">
           <div class="short-title">
             <h3>More ways to use your notes</h3>
-            <a href="#devices">Choose a model on your phone →</a>
+            <a href="#devices">Write and ask from your phone →</a>
           </div>
           <div class="short-grid">
             <a href="/Second-Mind/assets/videos/demo-citation.mp4" data-film="Save a passage">
@@ -239,32 +239,55 @@
         </dialog>
       </section>
       <section id="devices" class="section shell link-demo" data-sync-key="devices" aria-labelledby="devices-title">
-        <div>
-          <p class="edition">Device pairing · Local preview</p>
-          <h2 id="devices-title">Ask your notes from another device</h2>
+        <div class="device-instructions">
+          <p class="edition">Device pairing · 0.5.0</p>
+          <h2 id="devices-title">Keep writing <span>on your phone.</span></h2>
           <ol>
-            <li>Choose a library on the host and open Connect devices.</li>
-            <li>Scan the QR code or enter the host address and six-digit code. Check the numbers and approve on the host.</li>
-            <li>Once AI is allowed, pick a permitted model and an available reasoning level below the prompt on your phone, tablet or computer.</li>
+            <li>Open Connect devices on your computer. Scan the QR code or enter the host address and six-digit code. Check that the numbers match.</li>
+            <li>Allow Writing &amp; media to use templates, append to a diary, make plans and dictate notes.</li>
+            <li>Allow AI to choose a model and reasoning level. With both permissions, host media tools and a vision model, you can also take notes on videos.</li>
           </ol>
-          <p class="bounds">Use a trusted LAN or an existing private network. Access is read-only. No app or API key is needed on the guest. AI uses the host’s quota.</p>
+          <p class="bounds">Search only by default. A device with writing access can save directly to your computer. Use trusted devices and networks. AI uses the host’s quota.</p>
         </div>
-        <figure>
-          <video aria-label="Ask your notes from another device" width="1536" height="960" controls playsinline preload="none" poster="/Second-Mind/assets/videos/device-link.jpg" src="/Second-Mind/assets/videos/device-link.mp4">
-            <track kind="captions" src="/Second-Mind/assets/videos/device-link-en.vtt" srclang="en" label="English" default>
-            <a href="/Second-Mind/assets/videos/device-link.mp4">Ask your notes from another device</a>
-          </video>
-          <figcaption>
-            <div class="device-times interactive">
-              <button type="button" data-device-time="0"><span>00:00</span>Pair</button>
-              <button type="button" data-device-time="17.51"><span>00:17</span>Model</button>
-              <button type="button" data-device-time="21.19"><span>00:21</span>Reasoning</button>
-              <button type="button" data-device-time="34.75"><span>00:34</span>Follow up</button>
-              <button type="button" data-device-time="46.84"><span>00:46</span>Disable AI</button>
-            </div>
-            55 seconds · Mobile viewport with Qwen4-Max. Once paired, either side can end sharing at any time.
-          </figcaption>
-        </figure>
+        <div class="device-clips" data-tabs>
+          <div class="device-switch" role="tablist" aria-label="Choose a paired device demo">
+            <button type="button" role="tab" id="tab-workspace" aria-controls="paired-workspace" aria-selected="true" tabindex="0">Writing &amp; media<small>0:56</small></button>
+            <button type="button" role="tab" id="tab-questions" aria-controls="paired-questions" aria-selected="false" tabindex="-1">Pairing &amp; Q&amp;A<small>0:55</small></button>
+          </div>
+          <figure id="paired-workspace" role="tabpanel" aria-labelledby="tab-workspace">
+            <video aria-label="Write a diary and take video notes on your phone, then check image citations on the desktop" width="1536" height="960" controls playsinline preload="none" poster="/Second-Mind/assets/videos/device-writing.jpg" src="/Second-Mind/assets/videos/device-writing.mp4">
+              <track kind="captions" src="/Second-Mind/assets/videos/device-writing-en.vtt" srclang="en" label="English">
+              <a href="/Second-Mind/assets/videos/device-writing.mp4">Write a diary and take video notes on your phone, then check image citations on the desktop</a>
+            </video>
+            <figcaption>
+              <div class="device-times interactive">
+                <button type="button" data-device-time="0"><span>00:00</span>Access</button>
+                <button type="button" data-device-time="5"><span>00:05</span>Diary</button>
+                <button type="button" data-device-time="16"><span>00:16</span>Plan</button>
+                <button type="button" data-device-time="21"><span>00:21</span>Voice</button>
+                <button type="button" data-device-time="26"><span>00:26</span>Video notes</button>
+                <button type="button" data-device-time="44"><span>00:44</span>Image search</button>
+              </div>
+              Mobile viewport with Qwen4-Max. Demo data, edited waits and a manually corrected transcript.
+            </figcaption>
+          </figure>
+          <figure id="paired-questions" role="tabpanel" aria-labelledby="tab-questions">
+            <video aria-label="Ask your notes from another device" width="1536" height="960" controls playsinline preload="none" poster="/Second-Mind/assets/videos/device-link.jpg" src="/Second-Mind/assets/videos/device-link.mp4">
+              <track kind="captions" src="/Second-Mind/assets/videos/device-link-en.vtt" srclang="en" label="English" default>
+              <a href="/Second-Mind/assets/videos/device-link.mp4">Ask your notes from another device</a>
+            </video>
+            <figcaption>
+              <div class="device-times interactive">
+                <button type="button" data-device-time="0"><span>00:00</span>Pair</button>
+                <button type="button" data-device-time="17.51"><span>00:17</span>Model</button>
+                <button type="button" data-device-time="21.19"><span>00:21</span>Reasoning</button>
+                <button type="button" data-device-time="34.75"><span>00:34</span>Follow up</button>
+                <button type="button" data-device-time="46.84"><span>00:46</span>Disable AI</button>
+              </div>
+              Pairing and Q&amp;A in the earlier interface. Mobile viewport with Qwen4-Max. No session timer.
+            </figcaption>
+          </figure>
+        </div>
       </section>
       <section id="inside" class="section shell inside" data-sync-key="inside" aria-labelledby="leaf-name">
         <div class="leaf-example">

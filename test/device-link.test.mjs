@@ -70,11 +70,12 @@ async function client(offer) {
   const host = decoded((await (await fetch(origin + '/link/info')).json()).key);
   const pair = nacl.box.keyPair();
   let seq = 0;
-  return async (op, payload = {}) => {
+  return async (op, payload = {}, large) => {
     const nonce = nacl.randomBytes(nacl.box.nonceLength);
     const plain = Buffer.from(JSON.stringify({ ...payload, dir: 'request', seq: ++seq, op }));
     const response = await fetch(origin + '/link/channel', {
-      method: 'POST', headers: { origin, 'x-second-link': '1', 'content-type': 'application/json' },
+      method: 'POST', headers: { origin, 'x-second-link': '1', 'content-type': 'application/json',
+        ...(large ? { 'x-second-payload': large } : {}) },
       body: JSON.stringify({ key: encoded(pair.publicKey), nonce: encoded(nonce),
         box: encoded(nacl.box(plain, nonce, host, pair.secretKey)) }),
     });
@@ -390,4 +391,53 @@ test('a changed model list requires the host to review it before sharing', async
   await assert.rejects(control('approve', { id: invite.id, request, ai: true,
     model: 'offline', modelScope: 'available' }), { status: 409 });
   assert.equal((await control('status')).phase, 'pending');
+});
+
+test('host can grant and revoke workspace live without switching the approved model or disclosing server details', async t => {
+  const { control, offer, manager, ctx } = fixture(t);
+  const invitation = await offer();
+  const send = await client(invitation);
+  await send('join', { code: invitation.code, device: '手机' });
+  const pending = await control('status');
+  const id = pending.id;
+  const status = {
+    models: [{ id: 'vision', label: 'Approved', efforts: ['medium'] },
+      { id: 'second', label: 'Other', efforts: ['high'] }],
+    speechTranscription: { available: true, model: 'private/path' },
+    videoProcessing: { available: true, uploadAvailable: true, visionModelIds: ['vision', 'second'],
+      outputs: [{ id: 'detailed', label: '详细笔记' }], root: 'private/path' },
+  };
+  manager.publicStatus = async () => status;
+  ctx.store.writingOptions = async () => ({
+    defaultId: 'daily', templates: [{ id: 'daily', name: '日常记录', source: 'builtin' }],
+  });
+  const first = await control('approve', { id, request: pending.request, ai: true,
+    model: 'vision', modelScope: 'selected', effort: 'medium' });
+  assert.equal(first.workspace, false);
+  assert.equal((await send('templates', { known: first.accessRevision, kind: 'scratch', workspace: true })).error, 'DENIED');
+  const grant = await control('access', { id, ai: true, workspace: true, accessRevision: first.accessRevision,
+    modelScope: 'available', model: 'second' });
+  const current = await send('poll', { known: first.accessRevision });
+  assert.equal(current.workspace, true);
+  assert.equal(current.options.models.length, 1);
+  assert.equal(current.options.models[0].label, 'Approved');
+  assert.deepEqual(current.media.video.models, [0]);
+  assert.equal(current.media.audio.maxBytes, 8 * 1024 * 1024);
+  assert(!JSON.stringify(current).includes('private/path'));
+  assert.equal((await send('templates', { known: first.accessRevision, kind: 'scratch' })).error, 'DENIED');
+  assert.equal((await send('templates', { known: grant.accessRevision, kind: 'scratch' })).catalog.defaultId, 'daily');
+  const transfer = await send('upload', { kind: 'audio', bytes: 262144, type: 'audio/webm', known: grant.accessRevision });
+  assert(transfer.upload);
+  const part = await send('part', { upload: transfer.upload, offset: 0, data: Buffer.alloc(262144, 20).toString('base64'),
+    known: grant.accessRevision }, 'part');
+  assert.equal(part.offset, 262144);
+  manager.publicStatus = async () => { throw new Error('The model catalog is temporarily unavailable'); };
+  const revoke = await control('access', { id, ai: true, workspace: false, accessRevision: grant.accessRevision });
+  assert.equal(revoke.ai, true);
+  assert.equal(revoke.workspace, false);
+  assert.equal((await send('finish', { known: grant.accessRevision, upload: transfer.upload })).error, 'DENIED');
+  const after = await send('poll');
+  assert.equal(after.media, undefined);
+  assert.equal(after.work, undefined);
+  assert.equal(after.options.models[0].label, 'Approved');
 });

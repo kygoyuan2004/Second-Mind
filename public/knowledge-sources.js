@@ -125,7 +125,8 @@ export function enhanceSourceLinks(target, { basePath = '', fileUrl, onOpen, evi
         fragment.append(text.slice(end, match.index));
         if (entry?.path && entry.quote) {
           const title = entry.headings?.at(-1);
-          const label = [entry.path.split('/').pop(), title, citedLines(entry.line, entry.quote)].filter(Boolean).join(' · ');
+          const label = [entry.path.split('/').pop(), title, entry.basis === 'ocr'
+            ? '图片文字 · 第 ' + entry.line + ' 行' : citedLines(entry.line, entry.quote)].filter(Boolean).join(' · ');
           const link = anchor(label, entry.path, '', id);
           link.dataset.citation = String(++citationNumber);
           link.setAttribute('aria-label', `原文 ${citationNumber}，${label}`);
@@ -212,7 +213,7 @@ function locateSection(content, pathLabel, sourcePath, heading) {
   pathLabel.append(' ', select);
 }
 
-export function createSourcePreview({ dialog, title, pathLabel, content, fileUrl, resolveUrl, render, contextKey = () => '', onText = () => {} }) {
+export function createSourcePreview({ dialog, title, pathLabel, content, fileUrl, imageUrl, resolveUrl, render, contextKey = () => '', onText = () => {} }) {
   let controller = null;
   let objectUrl = '';
   function cancel() {
@@ -258,6 +259,36 @@ export function createSourcePreview({ dialog, title, pathLabel, content, fileUrl
       const sourcePath = result.path;
       title.textContent = sourcePath.split('/').pop();
       pathLabel.textContent = sourcePath;
+      if (evidence?.basis === 'ocr' && imageUrl && evidence.path === sourcePath) {
+        const response = await fetch(imageUrl(evidence), fetchOptions);
+        if (!current()) return;
+        const doc = content.ownerDocument;
+        const proof = doc.createElement('section');
+        proof.className = 'image-proof';
+        const openNote = doc.createElement('button');
+        openNote.type = 'button';
+        openNote.textContent = '打开整篇笔记';
+        openNote.addEventListener('click', () => open(sourcePath));
+        const text = doc.createElement('p');
+        if (response.ok) {
+          const blob = await response.blob();
+          if (!current()) return;
+          objectUrl = URL.createObjectURL(blob);
+          const picture = doc.createElement('img');
+          picture.src = objectUrl;
+          picture.alt = '第 ' + evidence.line + ' 行的原图';
+          proof.append(picture);
+          const caption = doc.createElement('strong');
+          caption.textContent = '图片文字 · 本机识别，请以原图为准';
+          text.textContent = evidence.quote;
+          proof.append(caption);
+        } else text.textContent = '原图、笔记位置或访问权限已改变，请重新搜索。';
+        pathLabel.textContent = sourcePath + ' · 第 ' + evidence.line + ' 行 · 图片';
+        proof.append(text, openNote);
+        content.replaceChildren(proof);
+        content.scrollTop = 0;
+        return;
+      }
       const response = await fetch(fileUrl(sourcePath), fetchOptions);
       if (!response.ok) {
         const failure = await response.json().catch(() => ({}));

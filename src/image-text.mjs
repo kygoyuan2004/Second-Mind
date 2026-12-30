@@ -1,0 +1,417 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { passageHeadings } from '../public/knowledge-passage.js';
+import { openRecognizer, rasterType } from './image-ocr.mjs';
+
+const maxNote = 2 * 1024 * 1024;
+const maxImage = 12 * 1024 * 1024;
+const extension = /\.(?:jpe?g|png|gif|webp)$/iu;
+const normalize = text => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const clean = text => text.normalize('NFKC').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/gu, ' ')
+  .replace(/(?<=\p{Script=Han})[ \t]+(?=\p{Script=Han})/gu, '').replace(/\n{2,}/gu, '\n').trim();
+const stamp = s => [s.dev, s.ino, s.size, s.ctimeMs, s.mtimeMs].join('/');
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const key = name => name.normalize('NFC').toLowerCase();
+
+function asLocal(raw) {
+  let ref = raw.trim().replace(/\\([ ()])/g, '$1');
+  if (ref.startsWith('<') && ref.endsWith('>')) ref = ref.slice(1, -1);
+  ref = ref.split('#', 1)[0];
+  try { ref = decodeURIComponent(ref); } catch { /* Literal percent sign in an Obsidian filename. */ }
+  if (!ref || !extension.test(ref) || /[:\\\u0000-\u001f]/.test(ref) || ref.startsWith('//')) return '';
+  return ref;
+}
+
+// Inline Obsidian and Markdown embeds only. Never fetch remote images. Resolve
+// against an allowlisted vault walk, not against arbitrary filesystem paths.
+export function imageEmbeds(text) {
+  const matches = [];
+  let fence, comment = false;
+  for (const [i, original] of text.split(/\r?\n/).entries()) {
+    if (!original || original.length > 64_000) continue;
+    const marker = /^ {0,3}(\x60{3,}|~{3,})/.exec(original)?.[1];
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker.startsWith(fence)) fence = '';
+      continue;
+    }
+    if (fence) continue;
+    let line = original;
+    if (comment) {
+      const stop = line.indexOf('-->');
+      if (stop === -1) continue;
+      line = line.slice(stop + 3);
+      comment = false;
+    }
+    line = line.replace(/<!--.*?-->/g, '');
+    const start = line.indexOf('<!--');
+    if (start !== -1) { comment = true; line = line.slice(0, start); }
+    if (!line.includes('![')) continue;
+    line = line.replace(/\x60[^\x60]*\x60/g, '');
+    const pattern = /(?<!\\)!\[\[([^\]\r\n]{1,2048})\]\]|(?<!\\)!\[[^\]\r\n]{0,2048}\]\((<[^>]{1,2048}>|(?:\\.|[^()\\]|\([^()\r\n]*\)){1,2048})\)/gu;
+    for (const match of line.matchAll(pattern)) {
+      const ref = asLocal(match[1]?.split('|', 1)[0] ?? match[2].replace(/\s+["'][^"']*["']\s*$/u, ''));
+      if (ref) matches.push({ ref, anchor: match[0], line: i + 1, wiki: Boolean(match[1]) });
+    }
+  }
+  return matches;
+}
+
+function lookup(paths) {
+  const names = new Map(), exact = new Set(paths);
+  for (const name of paths) {
+    const base = key(path.posix.basename(name));
+    if (!names.has(base)) names.set(base, []);
+    names.get(base).push(name);
+  }
+  return (note, { ref, wiki }) => {
+    const relative = path.posix.normalize(path.posix.join(path.posix.dirname(note), ref));
+    const root = path.posix.normalize(ref.replace(/^\/+/, ''));
+    const order = ref.startsWith('/') ? [root] : wiki && ref.includes('/') ? [root, relative] : [relative, root];
+    for (const candidate of order) if (exact.has(candidate)) return candidate;
+    const candidates = names.get(key(path.posix.basename(ref))) || [];
+    for (const candidate of order) {
+      const matches = candidates.filter(file => key(file) === key(candidate));
+      if (matches.length === 1) return matches[0];
+    }
+    // Obsidian's shortest unique link can contain only the trailing
+    // directory and the filename. Never guess between duplicate suffixes.
+    if (wiki && !ref.startsWith('/') && !ref.split('/').includes('..')) {
+      const suffix = '/' + key(root);
+      const matches = candidates.filter(file => ('/' + key(file)).endsWith(suffix));
+      if (matches.length === 1) return matches[0];
+    }
+    return undefined;
+  };
+}
+
+async function read(policy, name, maxBytes, expected) {
+  const file = await policy.existingFile(name, { maxBytes });
+  const handle = await fs.open(file.target, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > maxBytes || stamp(info) !== stamp(file.stat) ||
+        (expected && stamp(info) !== expected)) throw new Error('File changed');
+    const bytes = Buffer.alloc(info.size);
+    let used = 0;
+    while (used < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, used, bytes.length - used, used);
+      if (!bytesRead) throw new Error('Short read');
+      used += bytesRead;
+    }
+    if (stamp(await handle.stat()) !== stamp(info)) throw new Error('File changed');
+    return { bytes, info };
+  } finally {
+    await handle.close();
+  }
+}
+
+function matcher(query, fuzzy) {
+  const text = String(query || '').trim().slice(0, 1000);
+  const full = normalize(text);
+  const exact = [full, ...[...text.matchAll(/[“"'「《]([^”"'」》]{2,200})[”"'」》]/gu)].map(m => normalize(m[1]))].filter(Boolean);
+  const terms = text.split(/\s+/u).map(normalize).filter(Boolean);
+  const pairs = fuzzy && full.length >= 4 ? [...new Set(Array.from(full.slice(1), (_, i) => full.slice(i, i + 2)))] : [];
+  return words => {
+    if (full.length < 2 || !words) return;
+    for (const token of exact) {
+      const at = words.indexOf(token);
+      if (at >= 0) return { at, score: 150, terms: [token] };
+    }
+    if (terms.length > 1 && terms.every(t => words.includes(t))) return { at: words.indexOf(terms[0]), score: 110, terms };
+    if (!pairs.length) return;
+    const hits = pairs.filter(p => words.includes(p));
+    if (hits.length < 3 || hits.length / pairs.length < 0.48) return;
+    return { at: words.indexOf(hits[0]), score: 50 + Math.round(40 * hits.length / pairs.length), terms: hits.slice(0, 12) };
+  };
+}
+
+function excerpt(text, at) {
+  let start = 0, offset = 0;
+  for (const word of text) {
+    if (offset >= at) break;
+    offset += normalize(word).length;
+    start += word.length;
+  }
+  return text.slice(Math.max(0, start - 70), start + 520).trim();
+}
+
+function stats() {
+  return { total: 0, processed: 0, recognized: 0, cached: 0, empty: 0, failed: 0, unresolved: 0, unreadable: 0 };
+}
+
+export class ImageTextIndex {
+  constructor({ policy, dataDir, recognizer = openRecognizer }) {
+    this.policy = policy;
+    this.recognizer = recognizer;
+    this.directory = path.join(dataDir, 'image-text-v1');
+    this.optOut = path.join(dataDir, 'image-text.disabled');
+    this.entries = new Map();
+    this.notes = new Map();
+    this.counts = stats();
+    this.lastScan = 0;
+    this.enabled = false;
+    this.closed = false;
+    this.problem = false;
+  }
+
+  async initialize() {
+    this.enabled = await fs.lstat(this.optOut).then(() => false, error => error.code === 'ENOENT');
+  }
+
+  start() {
+    if (!this.enabled || this.closed || this.timer) return;
+    this.timer = setTimeout(() => { this.timer = null; void this.refresh(); }, 1500);
+    this.timer.unref();
+  }
+
+  async setEnabled(enabled) {
+    if (enabled) {
+      await fs.rm(this.optOut, { force: true });
+      this.enabled = true;
+      void this.refresh();
+    } else {
+      this.enabled = false;
+      this.cancel?.abort();
+      await this.active;
+      this.entries.clear();
+      this.notes.clear();
+      this.counts = stats();
+      this.lastScan = 0;
+      await fs.mkdir(path.dirname(this.optOut), { recursive: true, mode: 0o700 });
+      await fs.writeFile(this.optOut, '', { mode: 0o600 });
+      await fs.rm(this.directory, { recursive: true, force: true });
+    }
+  }
+
+  status() {
+    return { enabled: this.enabled, running: Boolean(this.active), ...this.counts,
+      issue: this.problem, scannedAt: this.lastScan || null };
+  }
+
+  async close() {
+    this.closed = true;
+    clearTimeout(this.timer);
+    this.cancel?.abort();
+    await this.active;
+    this.entries.clear();
+    this.notes.clear();
+  }
+
+  refresh() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    if (!this.enabled || this.closed) return Promise.resolve();
+    if (!this.active) {
+      this.cancel = new AbortController();
+      const { signal } = this.cancel;
+      this.problem = false;
+      this.active = this.scan(signal).catch(() => { if (!signal.aborted) this.problem = true; }).finally(() => {
+        this.lastScan = Date.now();
+        this.active = null;
+      });
+    }
+    return this.active;
+  }
+
+  async recognize(file, recognizer, signal, used) {
+    const { bytes, info } = await read(this.policy, file, maxImage);
+    const hash = digest(bytes);
+    const cached = path.join(this.directory, hash + '.txt');
+    used.add(hash);
+    const type = rasterType(bytes);
+    let text;
+    try {
+      const stat = await fs.lstat(cached);
+      if (!stat.isFile() || stat.size > 500_000) throw new Error('Invalid cache');
+      text = await fs.readFile(cached, 'utf8');
+      this.counts.cached++;
+    } catch {
+      text = clean(await recognizer.read(bytes, signal)).slice(0, 90_000);
+      signal.throwIfAborted();
+      const tmp = path.join(this.directory, randomUUID() + '.tmp');
+      try {
+        await fs.writeFile(tmp, text, { flag: 'wx', mode: 0o600 });
+        await fs.rename(tmp, cached);
+      } finally { await fs.rm(tmp, { force: true }).catch(() => {}); }
+    }
+    return { stamp: stamp(info), hash, text, type, words: normalize(text) };
+  }
+
+  async scan(signal) {
+    const paths = [], notes = [];
+    const refs = new Map();
+    const snapshot = stats();
+    this.counts = snapshot;
+    for await (const name of this.policy.walk()) {
+      signal.throwIfAborted();
+      if (extension.test(name)) paths.push(name);
+      else if (/\.md$/iu.test(name)) notes.push(name);
+    }
+    const resolve = lookup(paths);
+    const nextNotes = new Map();
+    for (const name of notes) {
+      signal.throwIfAborted();
+      try {
+        const { stat } = await this.policy.existingFile(name, { maxBytes: maxNote });
+        let note = this.notes.get(name);
+        if (!note || note.stamp !== stamp(stat)) {
+          const { bytes, info } = await read(this.policy, name, maxNote, stamp(stat));
+          const source = bytes.toString('utf8');
+          const embeds = imageEmbeds(source);
+          if (embeds.length) {
+            const headings = new Map(embeds.map(ref => [ref.line, []]));
+            passageHeadings(source, embeds.at(-1).line, headings);
+            for (const ref of embeds) ref.headings = headings.get(ref.line);
+          }
+          note = { embeds, stamp: stamp(info), changed: stat.mtimeMs };
+        }
+        nextNotes.set(name, note);
+        for (const ref of note.embeds) {
+          const image = resolve(name, ref);
+          if (!image) { snapshot.unresolved++; continue; }
+          if (!refs.has(image)) refs.set(image, []);
+          refs.get(image).push({ name, ...ref, stamp: note.stamp, changed: note.changed });
+        }
+      } catch { snapshot.unreadable++; }
+    }
+    this.notes = nextNotes;
+    snapshot.total = refs.size;
+    const used = new Set();
+    for (const image of this.entries.keys()) if (!refs.has(image)) this.entries.delete(image);
+    const pending = [...refs].sort(([, a], [, b]) => b[0].changed - a[0].changed);
+    if (pending.length) await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
+    const recognizer = this.recognizer();
+    try {
+      for (const [image, links] of pending) {
+        signal.throwIfAborted();
+        try {
+          let entry = this.entries.get(image);
+          const file = await this.policy.existingFile(image, { maxBytes: maxImage });
+          if (entry?.stamp === stamp(file.stat)) {
+            used.add(entry.hash);
+            snapshot.cached++;
+          } else {
+            this.entries.delete(image);
+            entry = await this.recognize(image, recognizer, signal, used);
+          }
+          this.entries.set(image, { ...entry, links });
+          if (entry.text) snapshot.recognized++;
+          else snapshot.empty++;
+        } catch { this.entries.delete(image); snapshot.failed++; }
+        snapshot.processed++;
+      }
+    } finally { await recognizer.close(); }
+    signal.throwIfAborted();
+    const saved = await fs.readdir(this.directory).catch(() => []);
+    for (const file of saved) {
+      if (/^[a-f0-9]{64}\.txt$/.test(file) && !used.has(file.slice(0, -4))) {
+        await fs.rm(path.join(this.directory, file), { force: true }).catch(() => {});
+      }
+    }
+  }
+
+  async valid(name, expected) {
+    try {
+      const { stat } = await this.policy.existingFile(name);
+      return stamp(stat) === expected;
+    } catch { return false; }
+  }
+
+  async ensure(signal) {
+    if (!this.enabled || this.closed) return;
+    if (!this.lastScan || Date.now() - this.lastScan > 60_000) void this.refresh();
+    // A first question about a small note can wait for its image. Never hold
+    // the main retrieval route hostage to a whole-library backfill.
+    if (this.active && !this.lastScan && !this.entries.size) {
+      await Promise.race([this.active, delay(3200, undefined, { signal, ref: false })]);
+    }
+  }
+
+  async search(query, { signal, fuzzy = false } = {}) {
+    await this.ensure(signal);
+    if (!this.enabled || this.closed) return [];
+    const match = matcher(query, fuzzy);
+    const hits = new Map();
+    const notes = new Map();
+    let stale = false;
+    for (const [image, entry] of this.entries) {
+      signal?.throwIfAborted();
+      const found = match(entry.words);
+      if (!found) continue;
+      if (!await this.valid(image, entry.stamp)) { stale = true; continue; }
+      const quote = excerpt(entry.text, found.at);
+      for (const ref of entry.links) {
+        if (!notes.has(ref.name)) notes.set(ref.name, await this.valid(ref.name, ref.stamp) ? ref.stamp : null);
+        if (notes.get(ref.name) !== ref.stamp) { stale = true; continue; }
+        const item = hits.get(ref.name) || {
+          path: ref.name, name: path.posix.basename(ref.name), mime: 'text/markdown',
+          heading: ref.headings.at(-1) || '', passages: [], lineNumbers: [], matchedTerms: found.terms,
+          snippet: '图片文字 · ' + quote.slice(0, 210), score: found.score,
+        };
+        if (item.score < found.score) {
+          item.score = found.score;
+          item.matchedTerms = found.terms;
+          item.snippet = '图片文字 · ' + quote.slice(0, 210);
+          item.heading = ref.headings.at(-1) || '';
+        }
+        item.passages.push({ path: ref.name, line: ref.line, headings: ref.headings, quote,
+          basis: 'ocr', image, anchor: ref.anchor, imageHash: entry.hash, relevance: found.score });
+        item.lineNumbers.push(ref.line);
+        hits.set(ref.name, item);
+      }
+    }
+    if (stale) void this.refresh();
+    const results = [...hits.values()].sort((a, b) => b.score - a.score);
+    for (const item of results) {
+      item.passages.sort((a, b) => b.relevance - a.relevance || a.line - b.line);
+      item.lineNumbers = [...new Set(item.lineNumbers)].sort((a, b) => a - b);
+      item.startLine = item.passages[0].line;
+      item.endLine = item.startLine;
+    }
+    return this.enabled && !this.closed ? results : [];
+  }
+
+  async source({ note, line, image, hash }) {
+    if (!this.enabled || this.closed || !Number.isSafeInteger(line) || line < 1 || !/^[a-f0-9]{64}$/.test(hash)) return null;
+    try {
+      const source = (await read(this.policy, note, maxNote)).bytes.toString('utf8');
+      const refs = imageEmbeds(source).filter(ref => ref.line === line);
+      if (!refs.length) return null;
+      const paths = [];
+      for await (const name of this.policy.walk()) if (extension.test(name)) paths.push(name);
+      const resolve = lookup(paths);
+      if (!refs.some(ref => resolve(note, ref) === image)) return null;
+      const { bytes } = await read(this.policy, image, maxImage);
+      if (digest(bytes) !== hash || !this.enabled || this.closed) return null;
+      return { type: rasterType(bytes), bytes };
+    } catch { return null; }
+  }
+}
+
+// OCR is supplemental. Do not send an image, the full OCR corpus or its cache
+// to embedding / reranking providers. Preserve live text passages on overlap.
+export function mergeImageHits(results, images, limit = 30) {
+  if (!images.length) return results;
+  const notes = new Map(results.map(item => [item.path, item]));
+  const combined = [];
+  for (const image of images) {
+    const item = notes.get(image.path);
+    if (item?.passages?.some(p => p.basis === 'ocr')) continue;
+    const passages = item?.passages || [];
+    const lines = [...new Set([...image.lineNumbers, ...(item?.lineNumbers || [])])];
+    if (item && image.score < 100) {
+      // A possible OCR match should not demote a ranked text hit.
+      notes.set(item.path, { ...item, passages: [...passages, ...image.passages], lineNumbers: lines });
+      continue;
+    }
+    combined.push({ ...item, ...image, passages: [...image.passages, ...passages], lineNumbers: lines });
+    notes.delete(image.path);
+  }
+  const exact = combined.filter(item => item.score >= 100);
+  const suggested = combined.filter(item => item.score < 100);
+  const normal = [...notes.values()];
+  return [...exact, ...normal.slice(0, 2), ...suggested, ...normal.slice(2)].slice(0, Math.max(1, Number(limit) || 30));
+}

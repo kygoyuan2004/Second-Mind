@@ -3,6 +3,8 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
   const byId = (id) => document.getElementById(id);
   const bar = byId('knowledge-writing-bar');
   const trigger = byId('writing-choose');
+  const open = byId('writing-open');
+  const types = Array.from(byId('writing-types').querySelectorAll('button'));
   const label = byId('writing-current');
   const hint = byId('writing-hint');
   const dialog = byId('writing-picker');
@@ -22,6 +24,8 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
     if (prior.open) text.scrollTop = text.scrollHeight;
   });
   let mode = '';
+  let activeKind = '';
+  const preferences = new Map();
   let options = null;
   let selectedId;
   let request;
@@ -29,11 +33,13 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
   let todayValue = '';
   let pinnedDate = false;
   const localFiles = new Map();
-  const key = () => `second-mind:writing:${contextKey()}:${mode}`;
+  const key = (kind = mode) => 'second-mind:writing:' + contextKey() + ':' + kind;
   function storedId() {
+    if (preferences.has(key())) return preferences.get(key());
     try { return localStorage.getItem(key()) || undefined; } catch { return undefined; }
   }
   function remember(id) {
+    preferences.set(key(), id || undefined);
     try {
       if (id) localStorage.setItem(key(), id);
       else localStorage.removeItem(key());
@@ -45,8 +51,13 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
       localFiles.delete(key());
       remember(id);
     }
-    paint();
+    const name = id === 'local' ? localFiles.get(key()).name.slice(0, -3)
+      : options.templates.find(entry => entry.id === id)?.name;
+    const target = mode === 'diary' ? '日记' : '随心记';
+    const changed = mode !== activeKind;
+    if (!changed) paint();
     dialog.close();
+    if (changed) notify('已选择「' + name + '」，在「' + target + '」中使用。');
   }
   function paint() {
     const local = localFiles.get(key());
@@ -111,11 +122,11 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
   async function refresh() {
     request?.abort();
     if (!mode) return;
-    syncDay();
+    if (!dialog.open || activeKind === mode) syncDay();
     const controller = new AbortController();
     request = controller;
     const query = new URLSearchParams({ kind: mode });
-    if (mode === 'diary') query.set('date', date.value);
+    if (mode === 'diary') query.set('date', dialog.open && activeKind !== mode ? today() : date.value);
     info.textContent = '正在读取模板…';
     const timeout = setTimeout(() => controller.abort(), 8000);
     try {
@@ -135,7 +146,7 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
     } finally {
       clearTimeout(timeout);
       if (request === controller) {
-        paint();
+        if (!dialog.open || activeKind === mode) paint();
         if (dialog.open) renderList();
       }
     }
@@ -144,6 +155,7 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
     request?.abort();
     request = null;
     mode = ['diary', 'scratch'].includes(kind) ? kind : '';
+    activeKind = mode;
     bar.hidden = !mode;
     direct.hidden = !mode || !hasModel();
     if (mode === 'diary') {
@@ -154,19 +166,40 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
       date.removeAttribute('title');
     }
     if (!mode) return;
+    loadTemplates(mode);
+  }
+  function loadTemplates(kind) {
+    mode = kind;
     const diary = mode === 'diary';
-    byId('writing-heading').textContent = diary ? '选择日记模板' : '选择笔记模板';
+    byId('writing-heading').textContent = '写作模板';
+    types.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.writingKind === mode)));
+    byId('writing-usage').textContent = diary
+      ? '选好后，在「日记」中使用。当天已有日记时，只在末尾追加。'
+      : '选好后，在「随心记」中使用。两类模板在当前知识库分别记住。';
     byId('writing-folder').textContent = diary ? 'daily_doc/日记/模板/' : 'daily_doc/随心草稿/模板/';
     options = null;
     selectedId = localFiles.has(key()) ? 'local' : storedId();
-    paint();
+    if (dialog.open) list.replaceChildren();
+    else paint();
     refresh();
   }
-  trigger.addEventListener('click', () => {
-    renderList();
+  function showPicker() {
+    if (busy || dialog.open) return;
     dialog.showModal();
     byId('writing-card').scrollTop = 0;
-    if (!options) refresh();
+    if (!mode) loadTemplates('diary');
+    else {
+      renderList();
+      if (!options) refresh();
+    }
+  }
+  trigger.addEventListener('click', showPicker);
+  open.addEventListener('click', showPicker);
+  types.forEach(button => button.addEventListener('click', () => {
+    if (button.dataset.writingKind !== mode) loadTemplates(button.dataset.writingKind);
+  }));
+  dialog.addEventListener('close', () => {
+    if (!dialog.open && mode !== activeKind) activate(activeKind);
   });
   byId('writing-close').addEventListener('click', () => dialog.close());
   byId('writing-refresh').addEventListener('click', refresh);
@@ -204,6 +237,7 @@ export function mountWriting({ api, dateField, date, today, contextKey, hasModel
     setBusy(value) {
       busy = value;
       trigger.disabled = value;
+      open.disabled = value;
       direct.disabled = value;
     },
     selection() {

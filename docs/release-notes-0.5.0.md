@@ -1,0 +1,22 @@
+# Second Mind v0.5.0 · Claude Agent SDK
+
+适用平台为 Windows x64、Linux x64。请先更新保存知识库的主机，退出旧程序后再安装。手机重新扫码或打开新地址就能使用新版。
+
+## 手机也能写，截图也能搜
+
+- 在主机打开「连接设备」，核对两边的数字。默认只读搜索。仅对可信设备开启「我的设备 · 写作与媒体」。对方可以写日记、计划和随心记，选择模板，上传录音或口述。对方确认保存后会直接写入共享库。
+- 勾选「允许使用 AI」可在配对设备选择模型和思考强度。两项权限都开启后，配合主机上可用的媒体组件和图片模型，支持视频上传、指定平台链接、关键帧预览与视频笔记。普通局域网页面不能直接录音时可选择录音文件。
+- 工作台右上角新增「模板」入口。日记与笔记分别选择。已有当天日记时可核对原文再追加，遇到并发修改可重新载入原文并保留编辑。
+- 主机离线识别笔记中嵌入的本地图片。可在「搜原文」查看进度、点开原图或关闭并清除识别缓存。问答支持图片文字引文。OCR 可能漏字或误读公式，使用外部 AI 时相关文字可能随问题发送。
+
+[看 56 秒新版操作](https://kygoyuan2004.github.io/Second-Mind/#devices) · [了解权限与配对](https://github.com/kygoyuan2004/Second-Mind/blob/v0.5.0/docs/device-link.md)
+
+## 下载与升级
+
+- 请认准本系列的文件名前缀 `SecondMind-`，保留原知识库与应用数据目录。升级前请在应用菜单或托盘中退出旧版。
+- Windows 选 `SecondMind-0.5.0-windows-x64-setup.exe`。安装程序未签名。Linux 选 AppImage 或 deb。
+- 本页提供 `SHA256SUMS.txt`。连接远程工作区时，界面由远程服务提供，也需要更新服务端。
+
+## English
+
+Second Mind v0.5.0 for Claude Agent SDK adds opt-in writing and media on paired devices, a visible template switcher, and offline OCR for local note images with links back to the original. Search is the default. Only grant writing to a trusted device, as it can approve saves directly to the host Vault. AI is a separate permission. Video notes require both, working media tools and an image-capable model. Relevant OCR text can be sent to external AI services when you ask a question. Select the `SecondMind-` installer for your edition, quit the old app, update the host first, then pair again. See `SHA256SUMS.txt` for checksums.

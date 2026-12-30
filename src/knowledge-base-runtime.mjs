@@ -205,6 +205,7 @@ export async function createKnowledgeBaseContext(baseConfig, entry, dependencies
     conversations = manager.conversations;
     const ready = manager.ready;
     await ready;
+    store.imageText?.start();
     return Object.freeze({
       knowledgeBaseId: entry.knowledgeBaseId,
       knowledgeBaseRevision: entry.revision,
@@ -220,6 +221,7 @@ export async function createKnowledgeBaseContext(baseConfig, entry, dependencies
       async close() {
         let failure = null;
         try {
+          await store.imageText?.close();
           await manager.close();
         } catch (error) {
           failure = error;

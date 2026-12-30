@@ -39,7 +39,38 @@
       <div class="vault"><span></span><strong id="name"></strong></div>
       <button type="button" id="reset">新对话</button>
     </div>
+    <nav id="workspace-tabs" aria-label="工作区">
+      <button type="button" data-tool="qa" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 3v-3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM8 10h8M8 14h4"/></svg>问答</button>
+      <button type="button" data-tool="diary" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm-2 14a2 2 0 0 1 2-2h12M9 8h5"/></svg>日记</button>
+      <button type="button" data-tool="plan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l2 2 4-5M12 7h9M3 16l2 2 4-5M12 16h9"/></svg>计划</button>
+      <button type="button" data-tool="scratch" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4Zm10-10 4 4M13 20h7"/></svg>随心记</button>
+      <button type="button" data-tool="video" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm5 4v6l5-3Z"/></svg>视频整理</button>
+    </nav>
     <div id="scroll">
+      <section id="writing" hidden>
+        <h1 id="task-title"></h1>
+        <p id="task-hint"></p>
+        <div id="fields">
+          <label id="date-row">日期<span class="day-field"><input type="date" id="day" required><span id="day-display" aria-hidden="true"></span></span></label>
+          <label id="template-row"><span id="template-name">模板</span><select id="template"></select></label>
+          <button id="refresh-templates" type="button" title="刷新模板" aria-label="刷新模板">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5M5 9a7.5 7.5 0 0 1 13-2l2 4M19 15A7.5 7.5 0 0 1 6 17l-2-4"/></svg>
+          </button>
+        </div>
+        <p id="outline"></p>
+        <section id="film" hidden>
+          <div class="file-row">
+            <button type="button" id="pick-video">选择视频</button>
+            <input type="file" hidden id="video-file" accept="video/*,.mkv,.webm,.mov,.avi,.flv,.wmv,.m4v">
+            <span id="file-name"></span>
+            <button type="button" id="remove-video" hidden>移除</button>
+          </div>
+          <input id="video-link" type="url" aria-label="公开视频链接" placeholder="或粘贴哔哩哔哩、YouTube 等公开视频链接" autocomplete="off">
+          <label id="output-row">输出格式<select id="output"></select></label>
+        </section>
+        <video id="movie" controls playsinline preload="metadata" hidden></video>
+        <p id="work-message" role="status" hidden></p>
+      </section>
       <div id="messages" aria-label="搜索与问答"></div>
       <section id="intro">
         <img src="/link/mark.svg" width="54" height="54" alt="">
@@ -49,6 +80,11 @@
     </div>
     <div class="bottom">
       <p id="notice" role="status" hidden></p>
+      <div id="operation" hidden>
+        <span id="operation-text" role="status"></span>
+        <progress id="progress" max="100" hidden></progress>
+        <button type="button" id="stop-work">取消</button>
+      </div>
       <form id="composer">
         <textarea id="query" rows="2" maxlength="150" placeholder="输入要找的关键词" aria-label="提问或搜索" required></textarea>
         <div id="ai-settings" hidden>
@@ -60,10 +96,15 @@
           </button>
         </div>
         <div class="tools">
+          <button type="button" id="voice" aria-haspopup="dialog" title="语音转写" aria-label="语音转写">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6"/></svg><span>口述</span>
+          </button>
           <div id="modes" role="group" aria-label="使用方式">
             <button type="button" id="ask" aria-pressed="false">AI 问答</button>
             <button type="button" id="search" aria-pressed="true">搜原文</button>
           </div>
+          <button type="button" id="direct" hidden>自己写</button>
+          <button type="submit" id="make" class="primary" hidden>AI 整理</button>
           <button type="submit" id="send" class="primary" aria-label="发送" title="发送">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
           </button>
@@ -73,6 +114,46 @@
       <small id="usage"></small>
     </div>
   </main>
+  <dialog id="dictation" class="sheet" aria-labelledby="voice-title">
+    <div class="sheet-head"><h2 id="voice-title">语音转写</h2><button type="button" id="voice-close">关闭</button></div>
+    <p id="voice-info"></p>
+    <div class="voice-actions">
+      <button type="button" id="record" class="primary">开始录音</button>
+      <button type="button" id="pick-audio">选择录音文件</button>
+      <input id="audio-file" type="file" accept="audio/*,.m4a,.mp3,.3gp,.wav,.aac,.ogg,.webm" hidden>
+      <input id="audio-capture" type="file" accept="audio/*" capture hidden>
+    </div>
+  </dialog>
+  <dialog id="draft" class="sheet" aria-labelledby="draft-heading">
+    <div class="sheet-head"><h2 id="draft-heading" tabindex="-1" autofocus>检查并保存</h2><button type="button" id="back">返回修改</button></div>
+    <p id="draft-path"></p>
+    <details id="prior" hidden><summary>查看原日记 · 只读</summary><pre></pre></details>
+    <label id="title-row">标题<input id="draft-title" type="text" maxlength="160"></label>
+    <div id="images" hidden>
+      <p>关键帧 · 随笔记一起保存</p>
+      <div id="image-list" role="group" aria-label="按时间查看关键帧"></div>
+      <button type="button" id="expand-still" aria-label="放大关键帧" aria-haspopup="dialog" hidden>
+        <img id="still" alt="视频关键帧" hidden><span>放大</span>
+      </button>
+    </div>
+    <label for="draft-content" id="edit-label">内容</label>
+    <textarea id="draft-content" rows="10"></textarea>
+    <p id="draft-error" role="alert" hidden></p>
+    <div class="draft-actions"><button id="rebase" type="button" hidden>载入最新日记，保留编辑</button>
+      <button type="button" id="save" class="primary">确认保存</button></div>
+  </dialog>
+  <dialog class="sheet" id="frame-view" aria-labelledby="frame-time">
+    <div class="sheet-head"><h2 id="frame-time">关键帧</h2><button type="button" id="frame-close">返回笔记</button></div>
+    <img id="full-still" alt="放大的视频关键帧">
+    <video id="replay" controls playsinline hidden></video>
+    <button type="button" id="play-from-frame" class="primary" hidden>从这里播放</button>
+  </dialog>
+  <dialog class="sheet" id="discard-changes" aria-labelledby="discard-title" aria-describedby="discard-help">
+    <h2 id="discard-title">放弃预览中的修改？</h2>
+    <p id="discard-help">返回后会保留最初的输入，刚才编辑的标题和正文会丢失。</p>
+    <div class="draft-actions"><button type="button" id="keep-editing" autofocus>继续编辑</button>
+      <button type="button" id="drop-draft">放弃修改</button></div>
+  </dialog>
   <dialog id="chooser" aria-labelledby="chooser-title" aria-describedby="chooser-help">
     <div><h2 id="chooser-title">选择模型</h2><button type="button" id="close-chooser">关闭</button></div>
     <p id="chooser-help"></p>

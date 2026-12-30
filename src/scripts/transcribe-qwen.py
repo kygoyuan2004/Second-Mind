@@ -90,6 +90,10 @@ def main():
     parser.add_argument('--language', choices=('auto', 'zh'), default='auto')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
+    if not args.output and os.environ.get("SECOND_MIND_PAIRED_SECONDS"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from paired_audio import paired_audio
+        args.source = paired_audio(args.source, int(os.environ["SECOND_MIND_PAIRED_SECONDS"]))
     if not torch.cuda.is_available():
         raise RuntimeError('本地 Qwen3-ASR 无法访问 CUDA 显卡。')
     kwargs = dict(dtype=torch.bfloat16, device_map='cuda:0')

@@ -200,6 +200,18 @@ test('writer reviews the latest original and keeps unsaved edits after an extern
     document.querySelector('#knowledge-password').value='synthetic admin password';
     document.querySelector('#knowledge-login-form').requestSubmit()`);
   await visible(`document.querySelector('#knowledge-app')?.hidden === false`);
+  // The common picker is visible on Q&A. Selecting a template leaves the current work untouched.
+  await visible(`document.querySelector('#writing-open').getBoundingClientRect().width > 0`);
+  await evaluate(`document.querySelector('#knowledge-prompt').value = '未发送的问题';
+    document.querySelector('#writing-open').click()`);
+  await visible(`document.querySelector('#writing-picker').open && document.querySelector('[data-template="study"]')`);
+  await evaluate(`document.querySelector('[data-writing-kind="scratch"]').click()`);
+  await visible(`document.querySelector('[data-template="reading"]')`);
+  await evaluate(`document.querySelector('[data-template="reading"]').click()`);
+  await visible(`!document.querySelector('#writing-picker').open`);
+  assert.equal(await evaluate(`document.querySelector('#knowledge-prompt').value`), '未发送的问题');
+  assert.equal(await evaluate(`document.querySelector('[data-kind="qa"]').getAttribute('aria-selected')`), 'true');
+  await evaluate(`document.querySelector('#knowledge-prompt').value = ''`);
   const selectedDay = () => evaluate(`document.querySelector('#knowledge-date').value`);
   assert.equal(await selectedDay(), '2026-04-04');
   await clock.setFixedTime(new Date('2026-04-05T00:00:02+08:00'));
@@ -241,7 +253,7 @@ test('writer reviews the latest original and keeps unsaved edits after an extern
   assert.equal(await evaluate(`document.querySelector('#writing-original summary').textContent`), '查看原日记 · 只读');
   await evaluate(`document.querySelector('#knowledge-draft-close').click();
     document.querySelector('[data-kind="scratch"]').click()`);
-  await visible(`document.querySelector('#writing-current').textContent === '自由整理'`);
+  await visible(`document.querySelector('#writing-current').textContent === '读书摘记'`);
   await evaluate(`document.querySelector('[data-kind="diary"]').click()`);
   await visible(`document.querySelector('#writing-current').textContent === '自由书写'`);
   await evaluate(`const dateField = document.querySelector('#knowledge-date');

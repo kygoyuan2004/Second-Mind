@@ -233,10 +233,24 @@ async function joinDevice(input) {
     const ok = sameOrigin(details.url, url) && allowed.has(new URL(details.url).pathname);
     callback({ cancel: !ok });
   });
-  isolated.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  isolated.setPermissionCheckHandler(() => false);
   isolated.on('will-download', event => event.preventDefault());
   const view = createView('paired', isolated, url);
+  const pairedOrigin = (contents, origin) => contents === view.webContents && !contents.isDestroyed()
+    && sameOrigin(contents.getURL(), url) && sameOrigin(origin, url);
+  isolated.setPermissionCheckHandler((contents, permission, origin, details) =>
+    permission === 'media' && details?.mediaType !== 'video' && pairedOrigin(contents, origin));
+  isolated.setPermissionRequestHandler(async (contents, permission, callback, details) => {
+    const origin = details.requestingUrl || contents?.getURL();
+    if (permission !== 'media' || !pairedOrigin(contents, origin) || details.isMainFrame === false ||
+        details.mediaTypes?.length !== 1 || details.mediaTypes[0] !== 'audio') return callback(false);
+    try {
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question', title: '麦克风权限', message: '允许配对页录音并传给这台主机转写？',
+        detail: new URL(url).origin, buttons: ['允许录音', '取消'], defaultId: 1, cancelId: 1, noLink: true,
+      });
+      callback(response === 0 && pairedOrigin(contents, origin));
+    } catch { callback(false); }
+  });
   reveal(view, 'paired');
   try { await view.webContents.loadURL(url); }
   catch {

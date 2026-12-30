@@ -1,4 +1,4 @@
-/* global nacl */
+/* global nacl, pairedWorkspace */
 (() => {
   'use strict';
   const el = id => document.getElementById(id);
@@ -45,6 +45,7 @@
   function finish(message = '请在主机上重新生成配对码。') {
     clearTimeout(timer);
     phase = 'closed';
+    desk.close();
     forget();
     keys?.secretKey.fill(0);
     host = keys = undefined;
@@ -59,11 +60,14 @@
   }
   function encode(value) {
     let text = '';
-    for (const byte of value) text += String.fromCharCode(byte);
+    for (let i = 0; i < value.length; i += 16384) text += String.fromCharCode(...value.subarray(i, i + 16384));
     return btoa(text).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
   }
   function decode(value) {
-    return Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+    const data = atob(value.replaceAll('-', '+').replaceAll('_', '/'));
+    const bytes = new Uint8Array(data.length);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = data.charCodeAt(i);
+    return bytes;
   }
   function remember() {
     // A refresh can resume the same tab. Nothing is sent to localStorage,
@@ -91,13 +95,16 @@
   async function exchange(op, payload) {
     const id = ++seq;
     payload.known = accessRevision;
+    if (op === 'poll') payload.workSeen = desk.seen();
+    const type = { part: 'part', save: 'save', preview: 'write', upload: 'write' }[op];
     if (op === 'poll' && lastTurn && !working) payload.seen = lastTurn;
     const plain = new TextEncoder().encode(JSON.stringify({ ...payload, dir: 'request', seq: id, op }));
     const nonce = nacl.randomBytes(nacl.box.nonceLength);
     const box = nacl.box(plain, nonce, host, keys.secretKey);
     if (op !== 'join') remember();
     const response = await request('channel', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-second-link': '1' },
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-second-link': '1',
+        ...(type ? { 'x-second-payload': type } : {}) },
       body: JSON.stringify({ key: encode(keys.publicKey), nonce: encode(nonce), box: encode(box) }),
     });
     const opened = nacl.box.open(decode(response.box), decode(response.nonce), host, keys.secretKey);
@@ -125,7 +132,7 @@
   }
   function choose(kind) {
     const active = models[activeIndex];
-    if (!active || !hasAI || mode !== 'ask' || working || sending) return;
+    if (!active || !hasAI || (!desk.writing() && mode !== 'ask') || working || sending) return;
     const selectingModel = kind === 'model';
     const values = selectingModel ? models : active.efforts;
     const choices = el('choices');
@@ -135,6 +142,7 @@
       : active.label + (active.efforts.length === 1 ? ' 只支持这一档。' : ' · 强度越高，通常用时越长、消耗越多。');
     choices.replaceChildren();
     for (const [i, value] of values.entries()) {
+      if (selectingModel && !desk.accepts(i)) continue;
       const selected = selectingModel ? i === activeIndex : value === effort;
       const option = document.createElement('button');
       option.type = 'button';
@@ -190,6 +198,7 @@
     el('hint').textContent = mode === 'ask' ? '选择模型和思考强度，向当前知识库提问。' : '输入笔记里出现过的词，查找原文片段。';
     el('usage').textContent = mode === 'ask' ? '使用主机的 AI · 可继续追问'
       : '只读 · 搜索原文不调用 AI';
+    desk.sync({ working, sending, hasAI, selectable: Boolean(models[activeIndex]) });
   }
   function append(type, text) {
     const div = document.createElement('div');
@@ -305,9 +314,13 @@
         hasAI = result.ai;
         resetModels(hasAI ? result.options : null);
         mode = hasAI ? 'ask' : 'search';
-        if (!first) notice(hasAI ? '主机已开启 AI，可以开始新对话。' : '主机已关闭 AI，仍可搜索原文。');
+        desk.grant(result, first);
+        if (!first) notice(result.workspace ? '主机已更新授权，可使用写作与媒体。'
+          : hasAI ? '主机已允许问答和搜索。' : '主机已切换为只读搜索。');
       }
       if (result.answer) showAnswer(result.answer);
+      if (result.work) desk.receive(result.work);
+      if (result.catalog) desk.catalog(result.catalog);
       updateInput();
     }
     if (phase === 'active' || phase === 'pending') remember();
@@ -334,7 +347,7 @@
         if (result.error) {
           if (result.phase === 'active' && accessRevision !== result.accessRevision) return render(result);
           if (result.error === 'CODE' && !result.remaining) return finish('配对码输错次数过多，请在主机重新生成。');
-          notice(errors[result.error] || '暂时无法完成，请重试。');
+          if (!desk.error(result.error)) notice(errors[result.error] || '暂时无法完成，请重试。');
           if (result.error === 'CODE') { code.value = ''; code.focus(); }
           return;
         }
@@ -344,7 +357,14 @@
         }
         if (result.results) showResults(result.results, payload.text);
         render(result);
+        return result;
       } catch (error) {
+        // The host can turn off writing while an upload is in flight. A
+        // rejected large envelope has no encrypted revision. Refresh the
+        // grant with a normal poll and never replay the rejected write.
+        if (phase === 'active' && error.status === 403 && ['part', 'save', 'preview', 'upload'].includes(op)) {
+          if (failures++ === 0) return;
+        }
         if (op === 'leave' || [400, 403, 404, 410].includes(error.status)) return finish();
         if (phase !== 'pending' && phase !== 'active') return finish('暂时联系不到主机，请检查网络和配对码。');
         if (++failures >= 3) return finish('已与主机断开。请检查两端的网络，或重新配对。');
@@ -357,7 +377,7 @@
         }
         clearTimeout(timer);
         if (!sending && (phase === 'pending' || phase === 'active')) {
-          timer = setTimeout(() => command('poll'), failures ? 1500 : working ? 720 : phase === 'pending' ? 1000 : 3500);
+          timer = setTimeout(() => command('poll'), failures ? 1500 : (working || desk.running()) ? 720 : phase === 'pending' ? 1000 : 3500);
         }
       }
     });
@@ -387,8 +407,9 @@
   el('cancel').onclick = () => command('cancel');
   el('composer').onsubmit = event => {
     event.preventDefault();
+    if (desk.writing()) return desk.submit();
     const text = editor.value.trim();
-    if (!text || working || sending) return;
+    if (!text || working || sending || desk.running()) return;
     const payload = { text };
     if (mode === 'ask' && models[activeIndex]) {
       payload.choice = { revision: accessRevision, index: activeIndex, effort };
@@ -396,6 +417,7 @@
     command(mode, payload);
   };
   editor.onkeydown = event => {
+    if (desk.writing() && !event.ctrlKey && !event.metaKey) return;
     if (!event.isComposing && !event.shiftKey && event.key === 'Enter' && matchMedia('(pointer:fine)').matches) {
       event.preventDefault();
       el('composer').requestSubmit();
@@ -436,5 +458,16 @@
     entry('连接到你的知识库', '输入主机「连接设备」中显示的六位配对码。', true);
     if (matchMedia('(pointer:fine)').matches) code.focus();
   }
+  const desk = pairedWorkspace({
+    el, editor, command, notice, updateInput, errors,
+    choice: () => models[activeIndex] ? { revision: accessRevision, index: activeIndex, effort } : undefined,
+    select(index) {
+      if (!models[index]) return;
+      activeIndex = index;
+      effort = preference.get(index) || models[index].initial;
+      el('model-label').textContent = models[index].label;
+      el('effort-label').textContent = strength[effort];
+    },
+  });
   start().catch(() => finish('此邀请不可用，请检查主机是否正在等待连接。'));
 })();

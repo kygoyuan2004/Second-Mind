@@ -34,7 +34,7 @@ This repository uses the **Claude Agent SDK** with **Anthropic Messages**. For a
 | Goal | Where to start |
 | --- | --- |
 | Try it in a browser | [Replay a recorded Q&A](https://kygoyuan2004.github.io/Second-Mind/en/try/) with [three sample notes (ZIP)](https://kygoyuan2004.github.io/Second-Mind/assets/second-mind-demo-en.zip). Click a citation, view the next turn and export the result. No account or API key required. |
-| Install a desktop release | [v0.4.0](https://github.com/kygoyuan2004/Second-Mind/releases/tag/v0.4.0) for Windows x64 and Linux x64 (AppImage and deb). |
+| Install a desktop release | [v0.5.0](https://github.com/kygoyuan2004/Second-Mind/releases/tag/v0.5.0) for Windows x64 and Linux x64 (AppImage and deb). |
 | Open the new workspace | Choose a local Vault. The sidebar switches between Q&A, diary and video notes. Pick a template above the input or pair another device from the top bar. |
 | Host a web workspace | [Use Docker](#docker-web) with the default host port `8787`. |
 
@@ -127,20 +127,25 @@ Choose a Vault, port (default `8787`) and administrator password. The desktop ap
 
 [Try the template editor](https://kygoyuan2004.github.io/Second-Mind/templates/). Start with one of six extra examples in Chinese, rename or reorder sections in your own language, and download the `.md` file. Open it in the template picker. Edits stay in the browser, so download your template before closing the page.
 
-The desktop workspace has six built-in templates each for **Notes** (随心记) and **Diary** (日记). Use the template picker above the input. It remembers your choice for each mode and Vault. Choose **自己写** to start from a blank outline or edit your text without a model or **AI 整理** to request a draft.
+The desktop workspace has six built-in templates each for **Notes** (随心记) and **Diary** (日记). Open **Templates** (模板) at the top of the Q&A workspace or above the input in either writing mode. It remembers your choice for each mode and Vault. Choose **自己写** to start from a blank outline or edit your text without a model or **AI 整理** to request a draft.
 
 - **Personal templates** — Pick a local `.md` file for this page, or keep templates in `daily_doc/随心草稿/模板/` and `daily_doc/日记/模板/`. Existing `模板 1.md` files still work.
 - **Multiple entries per day** — If the date already has a diary, edit only the addition. Expand the read-only original and confirm the append. If another device saved first, reload the original, keep your edits and confirm again.
 
-## Ask from your phone
+## Find words inside a screenshot
+
+Search for the slide title in **搜原文** and open the image hit to check the original, note and line. The host indexes text in local Markdown and Obsidian embeds with an offline OCR worker. The first scan takes time. Expand **图片文字** for progress. The assistant can cite matching excerpts. External AI providers may receive these excerpts when you ask a question. Check technical symbols, diagrams and handwriting against the image. [Coverage, cache and privacy](docs/image-search.md)
+
+## Keep writing on your phone
 
 1. **On the host**, choose a Vault, open **Connect device** (连接设备), select the network and generate an invitation. Keep the app running.
 2. **On the same trusted network**, scan the QR code or open the displayed address in a browser and enter the six-digit pairing code.
-3. **On the host**, check that the numbers match before approving. Search is read-only by default. Enable AI Q&A to let the guest choose an approved model and reasoning effort without entering an API key.
+3. **On the host**, check that the numbers match before approving. Search is read-only by default. Grant **Writing & media** (我的设备 · 写作与媒体) only to a trusted device. It can select templates, dictate or upload a recording, and preview and save diary entries, plans and notes directly to the shared Vault. On a LAN page without browser microphone access, choose a recording instead.
+4. **Allow AI** (允许使用 AI) lets the device choose an approved model and reasoning effort without entering an API key. With both grants, host media tools and an image-capable model, the device can upload a video or paste a supported public video link and review frames before saving.
 
 An unused invitation expires after five minutes. Once approved, the connection has no session timer, idle timeout or question quota. Either side can disconnect. One guest can connect at a time. Model calls use the host’s account.
 
-[Watch both screens · 55 seconds](https://kygoyuan2004.github.io/Second-Mind/en/#devices) · [Pairing and permissions in Chinese](docs/device-link.md)
+[Writing, media and pairing demos](https://kygoyuan2004.github.io/Second-Mind/en/#devices) · [Pairing and permissions in Chinese](docs/device-link.md)
 
 <a name="actual-application-screenshots"></a>
 

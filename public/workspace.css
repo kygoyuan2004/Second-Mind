@@ -1229,3 +1229,38 @@ dialog::backdrop { background: #0a1d364f; backdrop-filter: none; }
   border: 1px solid transparent; font: 550 14px/1.5 var(--ui); box-shadow: none;
 }
 .knowledge-transcript .writing-saved:hover { border-color: var(--ring); transform: none; }
+
+/* Both preferences stay within reach even when the active task is Q&A. */
+#writing-open svg { width: var(--glyph,17px); height: var(--glyph,17px); flex: none; }
+#writing-types {
+  display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--wash);
+  border: 1px solid var(--line);
+}
+#writing-types button {
+  flex: 1; min-height: 40px; padding: 6px; border: 1px solid transparent; border-radius: 7px;
+  background: transparent; color: var(--copy); font: 550 14px/1.5 var(--ui); box-shadow: none;
+}
+#writing-types button[aria-pressed=true] { background: var(--paper); color: var(--pen); border-color: var(--line); }
+#writing-types button:hover { color: var(--pen); transform: none; }
+#writing-usage { margin: 12px 0 0; font: 400 13px/1.7 var(--ui); color: var(--copy); }
+@media (max-width: 440px) {
+  .knowledge-console-header:has(#knowledge-stop:not([hidden])) #writing-open { display: none; }
+  #writing-open svg { display: none; }
+  #writing-open { min-width: 42px; }
+}
+
+#image-text-panel {
+  margin: 12px 0 14px; border: 1px solid var(--line); background: var(--wash);
+  color: var(--copy); border-radius: 10px; padding: 8px 13px; font-size: 13px;
+}
+#image-text-panel summary { color: var(--pen); font-weight: 550; cursor: pointer; }
+#image-text-panel p { margin: 8px 0; color: var(--copy); font-size: 13px; line-height: 1.7; }
+#image-text-panel button, .image-proof button {
+  background: var(--paper); border: 1px solid var(--line); box-shadow: none;
+  color: var(--pen); border-radius: 8px; padding: 7px 10px; font-size: 13px; min-height: 38px;
+}
+#image-text-panel button:hover, .image-proof button:hover { background: var(--selected); transform: none; }
+#knowledge-find-dialog .knowledge-search-result .image-text-label { color: var(--pen); font-weight: 550; }
+.image-proof { display: grid; gap: 12px; justify-items: start; }
+.image-proof img { width: 100%; max-height: 53dvh; border-radius: 8px; object-fit: contain; }
+.image-proof p { color: var(--copy); font-size: 14px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

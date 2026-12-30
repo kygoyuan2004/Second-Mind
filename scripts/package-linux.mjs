@@ -1,3 +1,4 @@
+import { stageImageOcr } from './stage-image-ocr.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs/promises';
@@ -9,6 +10,7 @@ import { createReadStream } from 'node:fs';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const stage = path.resolve(process.argv[2]);
 const out = path.join(root, 'dist', 'linux');
+await stageImageOcr(path.join(stage, 'backend'));
 await build({ publish: 'never', projectDir: root, targets: Platform.LINUX.createTarget(['AppImage', 'deb'], Arch.x64), config: {
   extends: null, appId: 'io.secondmind.desktop', productName: 'Second Mind', asar: true, npmRebuild: false,
   directories: { output: out, buildResources: 'build/assets' },

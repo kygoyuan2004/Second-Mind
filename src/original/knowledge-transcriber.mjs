@@ -91,7 +91,8 @@ export class KnowledgeTranscriber {
     };
   }
 
-  async transcribe(userId, body = {}) {
+  async transcribe(userId, body = {}, abort) {
+    abort?.throwIfAborted();
     const availability = await this.status();
     if (!availability.available) {
       throw transcriptionError(503, '服务器语音转写尚未就绪，请使用手机键盘自带的听写。', 'SPEECH_UNAVAILABLE');
@@ -126,7 +127,8 @@ export class KnowledgeTranscriber {
     this.runningUsers.add(userId);
     try {
       await fsp.writeFile(temporary, audio, { mode: 0o600, flag: 'wx' });
-      const text = await this.run(temporary);
+      abort?.throwIfAborted();
+      const text = await this.run(temporary, abort, userId.startsWith('paired:'));
       return { text, durationMs: Number.isFinite(durationMs) ? durationMs : 0 };
     } finally {
       this.runningUsers.delete(userId);
@@ -134,14 +136,19 @@ export class KnowledgeTranscriber {
     }
   }
 
-  run(audioFile) {
+  run(audioFile, abort, paired = false) {
     return new Promise((resolve, reject) => {
       const child = spawnHidden(this.python, ['-B', '-X', 'utf8', this.script, audioFile, '--model', this.model, '--language', 'zh'], {
         cwd: this.tempRoot,
-        env: { ...safeEnvironment(this.home), ...this.asr?.env },
+        env: { ...safeEnvironment(this.home), ...this.asr?.env,
+          ...(paired && (this.script === DEFAULT_SCRIPT || this.asr) ?
+            { SECOND_MIND_PAIRED_SECONDS: String(MAX_AUDIO_DURATION_MS / 1000) } : {}) },
         stdio: ['ignore', 'pipe', 'pipe'],
         detached: process.platform !== 'win32',
       });
+      const stop = () => { void terminateProcessTree(child); };
+      abort?.addEventListener('abort', stop, { once: true });
+      child.once('close', () => abort?.removeEventListener('abort', stop));
       let stdout = '';
       let stderr = '';
       let timedOut = false;
@@ -167,6 +174,9 @@ export class KnowledgeTranscriber {
         clearTimeout(timer);
         const text = stdout.trim();
         if (code === 0 && text) return resolve(text);
+        if (paired && code === 38) {
+          return reject(transcriptionError(413, '单次口述最长 5 分钟。', 'MEDIA_SIZE'));
+        }
         if (timedOut || signal === 'SIGKILL') {
           return reject(transcriptionError(504, '语音转写超时，请缩短口述后重试。', 'SPEECH_TIMEOUT'));
         }

@@ -22,7 +22,13 @@ const cache = new Map();
 function asset(name) {
   const path = name ? new URL('../public/' + name, import.meta.url)
     : createRequire(import.meta.url).resolve('tweetnacl/nacl-fast.min.js');
-  if (!cache.has(name)) cache.set(name, readFileSync(path));
+  if (!cache.has(name)) {
+    // Keep the same small asset allowlist as older paired desktop clients.
+    const bytes = readFileSync(path);
+    cache.set(name, name === 'paired.js'
+      ? Buffer.concat([readFileSync(new URL('../public/paired-workspace.js', import.meta.url)), Buffer.from('\n'), bytes])
+      : bytes);
+  }
   return cache.get(name);
 }
 function networkOf(ip = '') {
@@ -84,18 +90,19 @@ function reply(res, status, data = {}, mime = 'application/json; charset=utf-8')
     'Content-Type': mime, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
     'Cross-Origin-Resource-Policy': 'same-origin', 'Cross-Origin-Opener-Policy': 'same-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-    'Content-Security-Policy': "default-src 'none'; connect-src 'self'; script-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+    'Permissions-Policy': mime.startsWith('text/html') ? 'camera=(), microphone=(self), geolocation=()'
+      : 'camera=(), microphone=(), geolocation=()',
+    'Content-Security-Policy': "default-src 'none'; connect-src 'self'; script-src 'self'; img-src 'self' data:; media-src blob:; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
   });
   res.end(Buffer.isBuffer(data) ? data : JSON.stringify(data));
 }
 
-async function readEnvelope(req) {
+async function readEnvelope(req, maxBytes) {
   const parts = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 24_576) throw new Error('LIMIT');
+    if (size > maxBytes) throw new Error('LIMIT');
     parts.push(chunk);
   }
   return JSON.parse(Buffer.concat(parts).toString('utf8'));
@@ -184,7 +191,7 @@ export function createDeviceLink({ desktop, resolve, createTask, error, now = Da
     if (s.phase === 'invite' || s.phase === 'pending') info.seconds = Math.max(0, Math.ceil((s.deadline - now()) / 1000));
     if (s.phase === 'invite') Object.assign(info, { code: s.code, qr: s.qr });
     if (s.phase === 'pending') Object.assign(info, { check: s.check, device: s.device, request: s.request });
-    if (s.phase === 'active') Object.assign(info, { ai: s.ai, device: s.device, accessRevision: s.accessRevision, modelScope: s.modelScope });
+    if (s.phase === 'active') Object.assign(info, { ai: s.ai, workspace: s.workspace, device: s.device, accessRevision: s.accessRevision, modelScope: s.modelScope });
     return info;
   }
 
@@ -192,7 +199,7 @@ export function createDeviceLink({ desktop, resolve, createTask, error, now = Da
     const scope = Object.freeze({ id: context.knowledgeBaseId, revision: context.knowledgeBaseRevision,
       store: context.store, manager: context.manager });
     const s = { id: randomUUID(), phase: 'starting', choice, context, scope, keys: nacl.box.keyPair(),
-      lastSeq: 0, failures: 0, budget: 0, window: now(), deadline: now() + 5 * minute };
+      lastSeq: 0, failures: 0, budget: 0, parts: 0, window: now(), deadline: now() + 5 * minute };
     current = s;
     if (choice.id === 'same') {
       s.origin = origin;
@@ -230,27 +237,45 @@ export function createDeviceLink({ desktop, resolve, createTask, error, now = Da
 
   async function setAccess(s, body, knowledgeBaseId) {
     const ai = body.ai === true;
-    if (ai && (resolve(knowledgeBaseId).knowledgeBaseId !== s.scope.id ||
-        typeof body.model !== 'string' || !body.model.trim())) {
+    const workspace = body.workspace === true || (body.workspace === undefined && s.workspace === true);
+    if (workspace && !s.workspace && resolve(knowledgeBaseId).knowledgeBaseId !== s.scope.id) {
+      fail(400, '请先回到共享的知识库再开启写作。');
+    }
+    // An edit-only change never silently switches the model grant.
+    const selection = ai && s.ai ? s.selection : {
+      model: body.model, modelCatalogRevision: body.modelCatalogRevision,
+      effort: body.effort, modelScope: body.modelScope,
+    };
+    if (ai && !s.ai && (resolve(knowledgeBaseId).knowledgeBaseId !== s.scope.id ||
+        typeof selection.model !== 'string' || !selection.model.trim())) {
       fail(400, '请先在共享的知识库中选择可用模型。');
     }
-    let menu;
-    if (ai && body.modelScope !== undefined) {
-      if (!['available', 'selected'].includes(body.modelScope)) fail(400, '请选择要共享的模型范围。');
+    let menu, status;
+    if (s.phase === 'active' && (!workspace || s.workspace) && (!ai || s.ai)) {
+      // Revocation must not depend on model availability or on the selected vault.
+      menu = ai ? s.menu : undefined;
+      status = workspace ? s.status : undefined;
+    } else if (workspace || (ai && selection.modelScope !== undefined)) {
+      if (ai && !['available', 'selected'].includes(selection.modelScope)) fail(400, '请选择要共享的模型范围。');
       const revision = s.accessRevision;
-      const status = await s.context.manager.publicStatus('paired:' + randomUUID());
+      status = await s.context.manager.publicStatus('paired:' + randomUUID());
       if (!valid(s) || s.accessRevision !== revision) fail(409, '授权状态已改变，请重新确认。');
-      menu = guestModels(status, body);
-      if (!menu) fail(409, '模型列表已更新，请刷新主机页面后重新选择。');
+      if (ai) menu = guestModels(status, selection);
+      if (ai && !menu) fail(409, '模型列表已更新，请刷新主机页面后重新选择。');
     }
     // End the former AI conversation before changing permissions. This also
     // cancels an in-flight task, including one whose creation is still pending.
     s.guest?.close();
     s.ai = ai;
-    s.modelScope = ai ? body.modelScope : undefined;
+    s.workspace = workspace;
+    s.menu = menu;
+    s.status = workspace ? { speechTranscription: status?.speechTranscription, videoProcessing: status?.videoProcessing } : null;
+    s.selection = ai ? selection : undefined;
+    s.modelScope = s.selection?.modelScope;
     s.accessRevision = (s.accessRevision || 0) + 1;
-    s.guest = createGuest({ context: s.context, createTask, ai, model: body.model, menu, accessRevision: s.accessRevision,
-      effort: body.effort, modelCatalogRevision: body.modelCatalogRevision, now });
+    const revision = s.accessRevision;
+    s.guest = createGuest({ context: s.context, createTask, ai, ...selection, menu, workspace, status,
+      accessRevision: revision, now, valid: () => s.accessRevision === revision && valid(s) });
   }
 
   async function manage(body, knowledgeBaseId, origin) {
@@ -277,18 +302,29 @@ export function createDeviceLink({ desktop, resolve, createTask, error, now = Da
         delete s.deadline;
       }
     } else if (body.action === 'access' && s.phase === 'active' && body.accessRevision === s.accessRevision &&
-        typeof body.ai === 'boolean' && body.ai !== s.ai) {
+        typeof body.ai === 'boolean' && (body.ai !== s.ai ||
+          (typeof body.workspace === 'boolean' && body.workspace !== s.workspace))) {
       await setAccess(s, body, knowledgeBaseId);
     } else fail(409, '请重新核对当前请求。');
     return summary(current, origin);
   }
 
   async function channel(s, req, res) {
-    if (now() - s.window >= 10_000) { s.budget = 0; s.window = now(); }
-    if (++s.budget > 60) return reply(res, 429);
-    const input = await readEnvelope(req);
+    if (now() - s.window >= 10_000) { s.budget = 0; s.parts = 0; s.window = now(); }
+    const large = req.headers['x-second-payload'];
+    const max = large === 'part' ? 480_000 : large === 'save' ? 1_500_000 : large === 'write' ? 110_000 : 24_576;
+    if (large && (!s.workspace || s.phase !== 'active' || max === 24_576)) return reply(res, 403);
+    if (large === 'part' ? ++s.parts > 800 : ++s.budget > 60) return reply(res, 429);
+    if (large && s.receiving) return reply(res, 429);
+    if (large) s.receiving = true;
+    let input;
+    try { input = await readEnvelope(req, max); }
+    finally { if (large) s.receiving = false; }
     if (!valid(s)) return reply(res, 410);
     const { message, peer } = unpack(s, input);
+    if (large && !(large === 'write' ? ['upload', 'preview'].includes(message.op) : large === message.op)) {
+      return reply(res, 403);
+    }
     const send = result => {
       if (!valid(s)) return reply(res, 410);
       reply(res, 200, pack(s, peer, message.seq, result));
@@ -324,7 +360,8 @@ export function createDeviceLink({ desktop, resolve, createTask, error, now = Da
     if (s.phase !== 'active') return reply(res, 410);
     const guest = s.guest;
     const result = await guest.handle(message);
-    send({ phase: 'active', name: s.context.name, ai: s.ai, accessRevision: s.accessRevision,
+    send({ phase: 'active', name: s.context.name, ai: s.ai, workspace: s.workspace, accessRevision: s.accessRevision,
+      ...(message.known !== s.accessRevision && s.workspace ? { media: s.guest.media } : {}),
       ...(message.known !== s.accessRevision && s.ai ? { options: s.guest.options() } : {}),
       ...(guest === s.guest ? result : { error: 'DENIED' }) });
   }

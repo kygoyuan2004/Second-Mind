@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { VaultPathPolicy } from '../src/path-policy.mjs';
 import { ImageTextIndex, imageEmbeds, mergeImageHits } from '../src/image-text.mjs';
-import { findNoteImages, readNoteImages, relatedImages, supplementImages } from '../src/note-image-tool.mjs';
+import { needsImageEvidence, findNoteImages, readNoteImages, relatedImages, supplementImages } from '../src/note-image-tool.mjs';
 import { registerEvidence } from '../src/original/knowledge-evidence.mjs';
 import { temporaryProject } from './helpers.mjs';
 import { messageResponse, sdkApplication, waitFor } from './sdk-test-helpers.mjs';
@@ -457,6 +457,20 @@ test('a title-only question checks for a second nearby match during backfill and
   assert.equal(calls.length, 1);
 });
 
+test('image evidence guidance is scoped to picture questions and actual image matches', () => {
+  const store = { imageText: { enabled: true, entries: new Map([['other.png', {}]]) } };
+  const task = { kind: 'qa', prompt: '介绍一下光谱', candidates: [] };
+  assert.equal(needsImageEvidence(store, task), false);
+  assert.equal(needsImageEvidence(store, { ...task, prompt: '帮我找图，光谱是怎样的？' }), true);
+  assert.equal(needsImageEvidence(store, { ...task, candidates: [{ passages: [{ basis: 'ocr' }] }] }), true);
+  const checked = { ...task, checkedImages: [{ line: 3 }] };
+  assert.equal(needsImageEvidence(store, checked), true);
+  for (const exception of [{ learningReview: true }, { kind: 'diary' }, { ambiguousImages: true }]) {
+    assert.equal(needsImageEvidence(store, { ...checked, ...exception }), false);
+  }
+  assert.equal(needsImageEvidence({ imageText: { enabled: false } }, checked), false);
+});
+
 test('image clues return uncited locations first and require the agent to reopen a matching note', { timeout: 60_000 }, async t => {
   const findTool = 'mcp__knowledge__FindNoteImages';
   const toolName = 'mcp__knowledge__ReadNoteImages';
@@ -492,6 +506,8 @@ test('image clues return uncited locations first and require the agent to reopen
   assert(requests[0].tools.includes(toolName));
   assert.doesNotMatch(requests[0].data, /紫光向左偏折|黄光较弱/);
   assert(requests[0].tools.includes(findTool));
+  assert.match(requests[0].data, /图中文字用 ReadNoteImages 核对/u);
+  assert.doesNotMatch(requests[0].data, /回答前必须用 (?:Read|read_note_lines) 定点读取实际文件|以上是检索候选。先调用 read_note_lines/u);
   assert.match(requests[1].data, /image-clues/);
   assert.match(requests[1].data, /紫光向左偏折/);
   assert.doesNotMatch(requests[1].data, /示意 图\.png|第二张\.png|〔依据：[a-f0-9]{16}〕/u);

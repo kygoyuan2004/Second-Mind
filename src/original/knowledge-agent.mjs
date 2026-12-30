@@ -1,4 +1,4 @@
-import { supplementImages, relatedImages, imageInstructions, canReadImages } from '../note-image-tool.mjs';
+import { supplementImages, relatedImages, imageInstructions, needsImageEvidence, canReadImages } from '../note-image-tool.mjs';
 import { fillTemplate, writingPrompt } from './writing-templates.mjs';
 import { registerEvidence, citedEvidence } from './knowledge-evidence.mjs';
 import { KnowledgeInventories, isInventoryRequest, inventoryRange, inventoryError } from './knowledge-inventory.mjs';
@@ -1323,6 +1323,7 @@ export class KnowledgeAgentManager {
         this.emitRetrievalEmbedding(task, retrieval);
         task.candidates = retrieval.results || [];
         await supplementImages(this.store, task, conversation);
+        const checkPictures = needsImageEvidence(this.store, task);
         if (task.checkedImages) this.emit(task, 'activity', {
           stage: 'completed', title: '已查阅相关配图', toolName: 'NoteImages',
           message: '定位了 ' + task.checkedImages.length + ' 张嵌图，其中 ' +
@@ -1338,7 +1339,9 @@ export class KnowledgeAgentManager {
           ] : []),
           retrieval.exhaustive
             ? '以下是实时穷举命中。不要把截断后的提示上下文当成全部结果；需要时用 KnowledgeSearch 分页并以 Glob/Grep 复核。'
-            : '以下候选用于定位原文；回答前必须用 Read 定点读取实际文件，复杂或低置信问题继续主动检索。',
+            : checkPictures
+              ? '正文结论先用 Read 定点核对。图中文字用 ReadNoteImages 核对，已返回的图片文字依据可直接引用。只有嵌图标记的正文无法验证图中文字。'
+              : '以下候选用于定位原文；回答前必须用 Read 定点读取实际文件，复杂或低置信问题继续主动检索。',
           '',
           ...(this.store.imageText?.status().running ? [
             '本机还在索引图片。仅在相关时提醒用户部分嵌图尚未收录，不能把未命中视作库中不存在。可在「搜原文」查看进度。'

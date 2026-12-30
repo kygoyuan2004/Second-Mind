@@ -94,6 +94,15 @@ export async function readNoteImages(store, task, input, signal) {
 // note. A model can still refine the selection or page through further slides.
 const fold = value => String(value).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const visual = /配图|图片|原图|图里|图中|幅图|张图|截图|插图|照片|图像|图形|画面|示意图|图表|曲线|箭头|幻灯片|课件|公式|相邻两页|上下两张|上一张|下一张|另一张|另外一张|PPT|\b(?:figures?|images?|charts?|slides?|screenshots?|diagrams?)\b/iu;
+// Is the user asking about a picture, or did retrieval actually surface one?
+// Merely having images somewhere in the vault must not relax checks for prose.
+export function needsImageEvidence(store, task) {
+  if (!canReadImages(store, task) || task.ambiguousImages) return false;
+  return Boolean(task.checkedImages?.length || visual.test(task.prompt) ||
+    /找图|查图|嵌图|图上/u.test(task.prompt) ||
+    task.candidates?.some(item => item.passages?.some(p => p.basis === 'ocr')));
+}
+
 // Preserve token boundaries for Latin names while allowing punctuation and
 // spacing differences in names, e.g. “lab-notes” and “lab—notes”.
 function mentions(text, name, boundaries) {

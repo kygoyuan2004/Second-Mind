@@ -16,7 +16,7 @@ function displayAnswer(task) {
     if (!numbers.has(id)) {
       if (sources.length === 12) return '';
       const { path, line, quote, basis } = cited[id];
-      sources.push({ path: cut(path, 320), line: Number.isSafeInteger(line) ? line : 0, quote: (basis === 'ocr' ? '图片文字 · ' : '') + cut(quote, 700) });
+      sources.push({ path: cut(path, 320), line: Number.isSafeInteger(line) ? line : 0, quote: basis === 'image' ? '图片定位 · 未识别到文字' : (basis === 'ocr' ? '图片文字 · ' : '') + cut(quote, 700) });
       numbers.set(id, sources.length);
     }
     return '〔' + numbers.get(id) + '〕';

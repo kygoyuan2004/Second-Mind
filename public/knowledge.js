@@ -1189,6 +1189,7 @@ async function openConversation(id) {
         ? `\n\n附件：${message.attachments.join('、')}` : '';
       const content=appendMessage(message.role, `${message.text}${names}`, { draftId: message.draftId, evidence: message.evidence });
       if (message.role === 'assistant' && !message.inventoryId) {
+        showRelatedImages(content, message.relatedImages);
         attachAnswerPreview(content, state.conversationId, precedingQuestion, message.text, message.evidence);
         precedingQuestion = '';
       }
@@ -1377,6 +1378,7 @@ function connectTask(taskId, prompt = '') {
     setBusy(false);
     completeProcess(data.status === 'completed', data.message || '');
     if (data.status === 'completed' && state.kind === 'qa' && !inventoryCard) {
+      showRelatedImages(state.assistantNode, data.relatedImages);
       attachAnswerPreview(state.assistantNode, state.conversationId, prompt, state.assistantText, data.evidence || evidence);
       offerFollowUp(prompt, data.evidence || evidence);
     }
@@ -1423,7 +1425,7 @@ function classifyVideo(file) {
   return { kind: 'video', type: file.type || 'video/mp4' };
 }
 
-async function addAttachments(files) {
+async function addAttachments(files, imageRequest = null) {
   if (state.kind === 'video') {
     if (files.length !== 1) throw new Error('视频整理一次只能添加一个视频。');
     const file = files[0];
@@ -1460,6 +1462,10 @@ async function addAttachments(files) {
       bytes: file.size,
       data: await fileAsBase64(file),
     });
+  }
+  if (imageRequest) {
+    imageRequest.check();
+    prepared[0].sourceModelId = imageRequest.model;
   }
   state.attachments.push(...prepared);
   renderAttachments();
@@ -1803,7 +1809,52 @@ const review = mountReview({
   openSource, fileUrl: knowledgeFileLink, today: todayInShanghai,
   exampleNotes: new URL(location.href).searchParams.get('sample') === 'review' ? studyLesson.files : [],
 });
+function showRelatedImages(answer, pictures) {
+  if (!answer || !Array.isArray(pictures) || !pictures.length) return;
+  const links = document.createElement('div');
+  links.className = 'related-note-images';
+  const title = document.createElement('span');
+  title.textContent = '本机找到的相关配图';
+  links.append(title);
+  for (const picture of pictures) {
+    if (!picture?.path || !picture.imageHash || !Number.isSafeInteger(picture.line)) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = picture.path.split('/').pop() + ' · 第 ' + picture.line + ' 行';
+    button.addEventListener('click', () => openSource(picture.path, '', picture, button));
+    links.append(button);
+  }
+  if (links.childElementCount > 1) answer.append(links);
+}
+
+function noteImageAction(blob, evidence, current) {
+  if (state.kind !== 'qa' || !hasModel()) return null;
+  const model = elements.model.value;
+  if (!state.status?.videoProcessing?.visionModelIds?.includes(model)) {
+    return { hint: '当前模型可用图片文字。要分析图形，请先切换到支持图片输入的模型。' };
+  }
+  if (blob.size > state.status.attachmentLimits.bytesPerAttachment) return { hint: '原图超过 5 MB，无法直接加入提问。' };
+  const check = () => {
+    if (!current() || elements.model.value !== model || state.kind !== 'qa') throw Error('提问或模型已变化，请重新打开原图。');
+    if (state.busy) throw Error('请等当前回答完成，再把原图加入提问。');
+  };
+  return {
+    hint: '发出提问时，这张原图会一并发送给 ' + selectedOptionLabel(elements.model) + '。',
+    async add() {
+      check();
+      const suffix = blob.type.split('/')[1];
+      const file = new File([blob], '笔记图片-第' + evidence.line + '行.' + suffix, { type: blob.type });
+      await addAttachments([file], { model, check });
+      elements.sourceDialog.close();
+      if (elements.findDialog.open) elements.findDialog.close();
+      elements.prompt.focus();
+      toast('已加入输入框，原图尚未发送。');
+    },
+  };
+}
+
 const sourcePreview = createSourcePreview({
+  imageAction: noteImageAction,
   onText: review.sourceReady,
   dialog: elements.sourceDialog,
   title: elements.sourceTitle,
@@ -2561,6 +2612,10 @@ elements.form.addEventListener('submit', async (event) => {
   }
   if (videoMode && videoUrl && !state.status?.videoProcessing?.linkAvailable) {
     setFormError('服务器视频链接解析工具尚未就绪，请先上传本地视频。');
+    return;
+  }
+  if (state.attachments.some(item => item.sourceModelId && item.sourceModelId !== elements.model.value)) {
+    setFormError('加入原图后切换了模型。请切回原模型，或移除这张图片后重新选择。');
     return;
   }
   const prompt = enteredPrompt || '请完整理解并整理这个视频。';

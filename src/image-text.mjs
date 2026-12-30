@@ -149,6 +149,10 @@ export class ImageTextIndex {
     this.directory = path.join(dataDir, 'image-text-v1');
     this.optOut = path.join(dataDir, 'image-text.disabled');
     this.entries = new Map();
+    this.changes = new Set();
+    this.reading = new Set();
+    this.reads = new AbortController();
+    this.recognizing = new Map();
     this.notes = new Map();
     this.counts = stats();
     this.lastScan = 0;
@@ -167,15 +171,68 @@ export class ImageTextIndex {
     this.timer.unref();
   }
 
+  // Reuse existing directory watchers. Coalesce a paste, the editor's atomic
+  // rename and subsequent saves. Ignore ordinary edits to notes without embeds.
+  changed(name, event, info, content) {
+    if (!this.enabled || this.closed) return;
+    if (event === 'observed') {
+      // The normal search already stat'ed this note. Catch changes even on
+      // shares or hosts where fs.watch has dropped an event or is unavailable.
+      if ((!this.lastScan && !this.notes.size) || !/\.md$/iu.test(name)) return;
+      const previous = this.notes.get(name);
+      if (previous?.stamp === stamp(info)) return;
+      if (!previous?.embeds.length && content !== undefined && !content.includes('![')) return;
+      if (this.changes.has(name) || this.changes.has('*')) return;
+    }
+    if (name) {
+      try { name = this.policy.assertAllowed(name).relative; } catch { return; }
+      if (!extension.test(name) && !/\.md$/iu.test(name)
+          && (event !== 'rename' || path.posix.extname(name))) return;
+    }
+    if (this.changes.size > 64 || !name || !/\.md$/iu.test(name)) {
+      this.changes.clear();
+      this.changes.add('*');
+    } else if (!this.changes.has('*')) this.changes.add(name);
+    this.scheduleChanges();
+  }
+
+  scheduleChanges() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (!this.active) void this.refresh({ observed: true });
+    }, 1000);
+    this.timer.unref();
+  }
+
+  async needsScan(changes, signal) {
+    if (!this.lastScan || changes.has('*')) return true;
+    for (const file of changes) {
+      signal.throwIfAborted();
+      if (this.notes.get(file)?.embeds.length) return true;
+      try {
+        const { bytes, info } = await read(this.policy, file, maxNote);
+        if (imageEmbeds(bytes.toString('utf8')).length) return true;
+        this.notes.set(file, { stamp: stamp(info), embeds: [], changed: info.mtimeMs });
+      } catch { /* Deleted or inaccessible note that had no indexed embeds. */ }
+    }
+    return false;
+  }
+
   async setEnabled(enabled) {
     if (enabled) {
       await fs.rm(this.optOut, { force: true });
+      if (!this.enabled) this.reads = new AbortController();
       this.enabled = true;
       void this.refresh();
     } else {
       this.enabled = false;
+      clearTimeout(this.timer);
+      this.timer = null;
+      this.changes.clear();
       this.cancel?.abort();
-      await this.active;
+      this.reads.abort();
+      await Promise.allSettled([this.active, ...this.reading]);
       this.entries.clear();
       this.notes.clear();
       this.counts = stats();
@@ -195,48 +252,76 @@ export class ImageTextIndex {
     this.closed = true;
     clearTimeout(this.timer);
     this.cancel?.abort();
-    await this.active;
+    this.reads.abort();
+    await Promise.allSettled([this.active, ...this.reading]);
     this.entries.clear();
     this.notes.clear();
   }
 
-  refresh() {
+  refresh({ observed = false } = {}) {
     clearTimeout(this.timer);
     this.timer = null;
     if (!this.enabled || this.closed) return Promise.resolve();
     if (!this.active) {
       this.cancel = new AbortController();
       const { signal } = this.cancel;
-      this.problem = false;
-      this.active = this.scan(signal).catch(() => { if (!signal.aborted) this.problem = true; }).finally(() => {
-        this.lastScan = Date.now();
+      const changes = this.changes;
+      this.updatingEdits = changes.size > 0 || observed;
+      this.changes = new Set();
+      this.active = (async () => {
+        if (observed && !await this.needsScan(changes, signal)) return;
+        this.problem = false;
+        try { await this.scan(signal); }
+        finally { this.lastScan = Date.now(); }
+      })().catch(() => { if (!signal.aborted) this.problem = true; }).finally(() => {
         this.active = null;
+        if (this.changes.size && this.enabled && !this.closed && !this.timer) this.scheduleChanges();
       });
     }
     return this.active;
   }
 
-  async recognize(file, recognizer, signal, used) {
-    const { bytes, info } = await read(this.policy, file, maxImage);
-    const hash = digest(bytes);
+  async textFor(bytes, hash, recognizer, signal, counts) {
+    signal.throwIfAborted();
     const cached = path.join(this.directory, hash + '.txt');
-    used.add(hash);
-    const type = rasterType(bytes);
-    let text;
     try {
       const stat = await fs.lstat(cached);
       if (!stat.isFile() || stat.size > 500_000) throw new Error('Invalid cache');
-      text = await fs.readFile(cached, 'utf8');
-      this.counts.cached++;
-    } catch {
-      text = clean(await recognizer.read(bytes, signal)).slice(0, 90_000);
+      const text = await fs.readFile(cached, 'utf8');
+      if (counts) counts.cached++;
+      return text;
+    } catch { /* Read locally and rebuild the per-vault cache below. */ }
+    // Share a recognition already queued for the same image. A cancelled
+    // requester must not cancel a background pass that was waiting for it.
+    if (this.recognizing.has(hash)) {
+      try {
+        const text = await this.recognizing.get(hash);
+        if (counts) counts.cached++;
+        return text;
+      } catch { signal.throwIfAborted(); }
+    }
+    const active = (async () => {
+      const text = clean(await recognizer.read(bytes, signal)).slice(0, 90_000);
       signal.throwIfAborted();
       const tmp = path.join(this.directory, randomUUID() + '.tmp');
       try {
+        await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
         await fs.writeFile(tmp, text, { flag: 'wx', mode: 0o600 });
         await fs.rename(tmp, cached);
       } finally { await fs.rm(tmp, { force: true }).catch(() => {}); }
-    }
+      return text;
+    })();
+    this.recognizing.set(hash, active);
+    try { return await active; }
+    finally { if (this.recognizing.get(hash) === active) this.recognizing.delete(hash); }
+  }
+
+  async recognize(file, recognizer, signal, used) {
+    const { bytes, info } = await read(this.policy, file, maxImage);
+    const hash = digest(bytes);
+    used.add(hash);
+    const type = rasterType(bytes);
+    const text = await this.textFor(bytes, hash, recognizer, signal, this.counts);
     return { stamp: stamp(info), hash, text, type, words: normalize(text) };
   }
 
@@ -322,11 +407,19 @@ export class ImageTextIndex {
 
   async ensure(signal) {
     if (!this.enabled || this.closed) return;
+    const changed = this.changes.size > 0;
     if (!this.lastScan || Date.now() - this.lastScan > 60_000) void this.refresh();
-    // A first question about a small note can wait for its image. Never hold
-    // the main retrieval route hostage to a whole-library backfill.
-    if (this.active && !this.lastScan && !this.entries.size) {
-      await Promise.race([this.active, delay(3200, undefined, { signal, ref: false })]);
+    else if (changed) void this.refresh({ observed: true });
+    // A question right after a paste may wait briefly for fresh OCR. Never
+    // block the main retrieval route on a whole-library backfill.
+    if (this.active && (changed || this.updatingEdits || (!this.lastScan && !this.entries.size))) {
+      const deadline = delay(3200, undefined, { signal, ref: false });
+      await Promise.race([this.active, deadline]);
+      // The current pass may have taken its snapshot before the edit. Give
+      // the queued edit one turn within the original wait budget.
+      if (!this.active && this.changes.size && this.enabled && !this.closed) {
+        await Promise.race([this.refresh({ observed: true }), deadline]);
+      }
     }
   }
 
@@ -372,6 +465,93 @@ export class ImageTextIndex {
       item.endLine = item.startLine;
     }
     return this.enabled && !this.closed ? results : [];
+  }
+
+  // A targeted read uses the current note, not just a potentially incomplete
+  // global OCR index. Re-resolve links with exactly the same vault policy.
+  async readNoteImages({ path: name, line, query = '', offset = 0, limit = 3 }, signal) {
+    if (!this.enabled || this.closed) throw Error('图片文字识别未开启。');
+    if (typeof name !== 'string' || name.length > 4096 || !/\.md$/iu.test(name)
+        || typeof query !== 'string' || query.length > 200
+        || (line != null && (!Number.isSafeInteger(line) || line < 1))
+        || !Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 4) {
+      throw Error('请指定库内 Markdown 笔记、有效行号和 1 至 4 张图片。');
+    }
+    const operation = this.inspect({ name, line, query, offset, limit },
+      signal ? AbortSignal.any([signal, this.reads.signal]) : this.reads.signal);
+    this.reading.add(operation);
+    try { return await operation; }
+    finally { this.reading.delete(operation); }
+  }
+
+  async inspect({ name, line, query, offset, limit }, signal) {
+    signal.throwIfAborted();
+    name = this.policy.assertAllowed(name).relative;
+    const { bytes, info } = await read(this.policy, name, maxNote);
+    const note = bytes.toString('utf8');
+    const lines = note.split(/\r?\n/u);
+    const refs = imageEmbeds(note);
+    const paths = [];
+    if (refs.length) for await (const file of this.policy.walk()) {
+      signal.throwIfAborted();
+      if (extension.test(file)) paths.push(file);
+    }
+    const resolve = lookup(paths);
+    const match = matcher(query, true);
+    const headings = new Map(refs.map(ref => [ref.line, []]));
+    if (refs.length) passageHeadings(note, refs.at(-1).line, headings);
+    const neighboringText = (n, step) => {
+      for (let j = 1; j <= 2; j++) {
+        const text = lines[n - 1 + j * step]?.trim();
+        if (text && !text.includes('![') && !/data:\S+;base64,/iu.test(text)) return text.slice(0, 160);
+      }
+      return '';
+    };
+    const selected = [];
+    for (const ref of refs) {
+      const image = resolve(name, ref);
+      if (!image) continue;
+      const titles = headings.get(ref.line).slice(-3).map(t => t.slice(0, 100));
+      const before = neighboringText(ref.line, -1), after = neighboringText(ref.line, 1);
+      const context = [titles.join(' '), ref.anchor.slice(0, 180), before, after].join(' ');
+      const found = match(this.entries.get(image)?.words);
+      const score = found?.score || match(normalize(context))?.score || 0;
+      selected.push({ ref, image, titles, before, after, score });
+    }
+    if (line != null) selected.sort((a, b) =>
+      Math.abs(a.ref.line - line) - Math.abs(b.ref.line - line) || b.score - a.score);
+    else if (query) selected.sort((a, b) => b.score - a.score);
+    const slice = selected.slice(offset, offset + limit);
+    const items = [];
+    const recognizer = this.recognizer();
+    try {
+      for (const { ref, image, titles, before, after } of slice) {
+        signal.throwIfAborted();
+        try {
+          // Never send raster bytes to a model. A miss during backfill gets
+          // its own turn on the same single local recognition worker.
+          const file = await read(this.policy, image, maxImage);
+          rasterType(file.bytes);
+          const hash = digest(file.bytes);
+          const prior = this.entries.get(image);
+          const text = prior?.hash === hash ? prior.text
+            : await this.textFor(file.bytes, hash, recognizer, signal);
+          const found = match(normalize(text));
+          const quote = text ? excerpt(text, found?.at || 0) : ref.anchor;
+          if (!await this.valid(image, stamp(file.info))) throw Error('Image changed');
+          items.push({ before, after, passage: { path: name, line: ref.line, headings: titles, quote,
+            basis: text ? 'ocr' : 'image', image, imageHash: hash, anchor: ref.anchor } });
+        } catch {
+          signal.throwIfAborted();
+          items.push({ line: ref.line, unavailable: true });
+        }
+      }
+    } finally { await recognizer.close(); }
+    signal.throwIfAborted();
+    if (!await this.valid(name, stamp(info))) throw Error('笔记有变化，请重新查阅。');
+    if (stamp(info) !== this.notes.get(name)?.stamp) this.changed(name, 'change');
+    return { path: name, total: selected.length, unresolved: refs.length - selected.length,
+      offset, nextOffset: offset + limit < selected.length ? offset + limit : null, items };
   }
 
   async source({ note, line, image, hash }) {

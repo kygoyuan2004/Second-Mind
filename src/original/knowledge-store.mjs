@@ -482,6 +482,7 @@ export class KnowledgeStore {
         if (stat.size <= MAX_INDEXED_TEXT_BYTES) {
           content = await fsp.readFile(target, 'utf8').catch(() => '');
           if (content.includes('\u0000')) content = '';
+          this.imageText?.changed(relative, 'observed', stat, content);
           const normalizedContent = normalizeSearch(content);
           heading = firstHeading(content);
           const normalizedHeading = normalizeSearch(heading);
@@ -530,6 +531,7 @@ export class KnowledgeStore {
         if (stat.size <= MAX_INDEXED_TEXT_BYTES) {
           content = await fsp.readFile(target, 'utf8').catch(() => '');
           if (content.includes('\u0000')) content = '';
+          this.imageText?.changed(relative, 'observed', stat, content);
           heading = firstHeading(content);
         }
       }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { VaultPathPolicy } from '../src/path-policy.mjs';
 import { ImageTextIndex, imageEmbeds, mergeImageHits } from '../src/image-text.mjs';
+import { relatedImages, supplementImages } from '../src/note-image-tool.mjs';
 import { registerEvidence } from '../src/original/knowledge-evidence.mjs';
 import { temporaryProject } from './helpers.mjs';
 import { messageResponse, sdkApplication, waitFor } from './sdk-test-helpers.mjs';
@@ -179,4 +180,233 @@ test('unique partial wiki paths and headings resolve once per note, with exact m
   assert.equal(merged[0].snippet, '摘要');
   assert.equal(merged[0].passages[0].basis, 'read');
   assert.equal(merged[0].passages[1].basis, 'ocr');
+});
+
+test('a newly pasted image reaches the next search even without filesystem notifications', async t => {
+  const { project, call, manager } = await sdkApplication(t, { config: { retrieval: { watch: false } } });
+  const index = manager.store.imageText;
+  const actual = [];
+  index.recognizer = fake(title, actual);
+  await index.refresh();
+  assert.equal(index.status().total, 0);
+  await put(project.vaultPath, image, png);
+  await put(project.vaultPath, relative, '# 课堂笔记\n\n![[示意 图.png]]\n');
+  const search = async mode => (await (await call('/api/knowledge/search?' + new URLSearchParams({ q: title, mode }))).json()).results;
+  assert.deepEqual((await search('hybrid'))[0].lineNumbers, [3]);
+  await put(project.vaultPath, relative, '多了一行\n# 课堂笔记\n\n![[示意 图.png]]\n');
+  assert.deepEqual((await search('keyword'))[0].lineNumbers, [4]);
+  assert.equal(actual.length, 1);
+  await put(project.vaultPath, relative, '删除嵌图');
+  assert.deepEqual(await search('keyword'), []);
+});
+
+test('targeted reads return nearby slides even before indexing and never follow a user-supplied image path', async t => {
+  const p = await temporaryProject('note-images-');
+  const root = p.vaultPath;
+  const policy = await new VaultPathPolicy(root, ['私密']).initialize();
+  const calls = [];
+  const index = new ImageTextIndex({ policy, dataDir: p.dataDir, recognizer: () => ({
+    async read(bytes) {
+      calls.push(bytes.length);
+      return ['', '黄光', '绿光', '蓝光', '紫光'][bytes.at(-1)];
+    }, async close() {},
+  }) });
+  t.after(async () => { await index.close(); await p.cleanup(); });
+  await index.initialize();
+  const lines = ['# 光栅', '第一组', '![[图 1.png]]', '![[图 2.png]]', '这一组换了角度',
+    '![[图 3.png]]', '![[图 4.png]]', '![[图 0.png]]', '![[私密/讲义.png]]',
+    '![网页](https://example.test/image.png)', '![[重复.png]]'];
+  await put(root, relative, lines.join('\n'));
+  for (let i = 0; i < 5; i++) await put(root, '图片/图 ' + i + '.png', Buffer.concat([png, Buffer.from([i])]));
+  for (const file of ['甲/重复.png','乙/重复.png','私密/讲义.png']) await put(root, file, png);
+  await put(root, '私密/保密.md', lines.join('\n'));
+  const ask = args => index.readNoteImages({ path: relative, ...args });
+  const first = await ask({ line: 6 });
+  assert.equal(first.total, 5);
+  assert.equal(first.unresolved, 2);
+  assert.equal(first.nextOffset, 3);
+  assert.deepEqual(first.items.map(item => item.passage.line), [6, 7, 4]);
+  assert.equal(first.items[0].before, '这一组换了角度');
+  assert.equal(first.items[0].passage.quote, '蓝光');
+  assert.deepEqual(first.items[0].passage.headings, ['光栅']);
+  assert.equal(calls.length, 3);
+  const next = await ask({ line: 6, offset: 3 });
+  assert.equal(next.nextOffset, null);
+  assert.equal(next.items.find(i => i.passage.line === 8).passage.basis, 'image');
+  assert.equal(calls.length, 5);
+  await index.refresh();
+  assert.equal(index.status().cached, 5);
+  assert.equal((await ask({ query: '紫光', limit: 1 })).items[0].passage.line, 7);
+  assert.equal(calls.length, 5);
+  for (const path of ['私密/保密.md', '图片/图 1.png', '../课堂.md', '/tmp/非笔记.md', 'https://example.test/doc.md']) {
+    await assert.rejects(ask({ path }));
+  }
+  for (const invalid of [{ line: -1 }, { offset: -1 }, { limit: 5 }, { query: 'a'.repeat(201) }]) await assert.rejects(ask(invalid));
+  await index.setEnabled(false);
+  await assert.rejects(ask({}));
+  await assert.rejects(fs.stat(index.directory), { code: 'ENOENT' });
+});
+
+test('disabling image search while an on-demand read is running clears it without recreating the cache', async t => {
+  const p = await temporaryProject('image-disable-');
+  const policy = await new VaultPathPolicy(p.vaultPath).initialize();
+  const start = Promise.withResolvers();
+  const index = new ImageTextIndex({ policy, dataDir: p.dataDir, recognizer: () => ({
+    async read(_data, signal) {
+      start.resolve();
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    }, async close() {},
+  }) });
+  t.after(async () => { await index.close(); await p.cleanup(); });
+  await index.initialize();
+  await put(p.vaultPath, relative, '![[示意 图.png]]');
+  await put(p.vaultPath, image, png);
+  const aborted = assert.rejects(index.readNoteImages({ path: relative }), { name: 'AbortError' });
+  await start.promise;
+  await index.setEnabled(false);
+  await aborted;
+  await assert.rejects(fs.stat(index.directory), { code: 'ENOENT' });
+});
+
+test('the agent can inspect adjacent images with no initial text hit, cite their lines and receive no pixels', { timeout: 60_000 }, async t => {
+  const toolName = 'mcp__knowledge__ReadNoteImages';
+  const requests = [];
+  const { call, manager } = await sdkApplication(t, {
+    prepareProject: async p => {
+      await put(p.vaultPath, relative, '# 课堂练习\n![[示意 图.png]]\n\n![[第二张.png]]');
+      await put(p.vaultPath, image, png);
+      await put(p.vaultPath, '第二张.png', Buffer.concat([png, Buffer.from([1])]));
+    },
+    fetch: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const data = JSON.stringify(body.messages);
+      requests.push({ data, tools: body.tools?.map(tool => tool.name) });
+      if (requests.length === 1) return messageResponse({ type: 'tool_use', id: 'slide_read', name: toolName,
+        input: { path: relative, line: 2 } }, 'tool_use');
+      const ids = [...new Set(data.match(/〔依据：[a-f0-9]{16}〕/gu))];
+      return messageResponse({ type: 'text', text: '课件一和二。' + ids.join('') }, 'end_turn');
+    },
+  });
+  const index = manager.store.imageText;
+  index.recognizer = () => ({ async read(bytes) { return bytes.length === png.length ? '紫光向左偏折' : '黄光较弱'; }, async close() {} });
+  await index.refresh();
+  const status = await manager.publicStatus('admin');
+  const reply = await call('/api/knowledge/tasks', { method: 'POST', body: JSON.stringify({
+    kind: 'qa', prompt: '课堂练习里的两张图讲了什么？', model: status.models[0].id, effort: 'low',
+  }) });
+  const task = manager.tasks.get((await reply.json()).taskId);
+  await waitFor(() => ['completed', 'failed'].includes(task.status));
+  assert.equal(task.status, 'completed');
+  assert(requests[0].tools.includes(toolName));
+  assert.doesNotMatch(requests[0].data, /紫光向左偏折|黄光较弱/);
+  assert.match(requests.at(-1).data, /紫光向左偏折/);
+  assert.match(requests.at(-1).data, /黄光较弱/);
+  assert(requests.every(row => !row.data.includes('iVBORw0KGgo')));
+  const citations = [...task.assistantText.matchAll(/〔依据：([a-f0-9]{16})〕/gu)].map(m => task.evidence.get(m[1]));
+  assert.deepEqual(citations.filter(c => c?.basis === 'ocr').map(c => c.line), [2, 4]);
+});
+
+test('an edit during the first pass is checked within the same search budget, with one OCR per content', async t => {
+  const p = await temporaryProject('image-live-');
+  const policy = await new VaultPathPolicy(p.vaultPath).initialize();
+  const entered = Promise.withResolvers(), finish = Promise.withResolvers();
+  const calls = [];
+  const index = new ImageTextIndex({ policy, dataDir: p.dataDir, recognizer: () => ({
+    async read(bytes) {
+      calls.push(bytes.length);
+      if (calls.length === 1) {
+        entered.resolve();
+        await finish.promise;
+        return '封面';
+      }
+      return title;
+    }, async close() {},
+  }) });
+  t.after(async () => { finish.resolve(); await index.close(); await p.cleanup(); });
+  await index.initialize();
+  await put(p.vaultPath, relative, '![[示意 图.png]]');
+  await put(p.vaultPath, image, png);
+  void index.refresh();
+  await entered.promise;
+  await put(p.vaultPath, '后续.png', Buffer.concat([png, Buffer.from([1])]));
+  await put(p.vaultPath, relative, '![[示意 图.png]]\n![[后续.png]]');
+  index.changed('后续.png', 'rename');
+  for (let i = 0; i < 6; i++) index.changed(relative, 'change');
+  const search = index.search(title);
+  finish.resolve();
+  assert.deepEqual((await search)[0].lineNumbers, [2]);
+  assert.equal(calls.length, 2);
+  assert.equal(index.changes.size, 0);
+  assert.equal(index.status().cached, 1);
+});
+
+test('targeting requires a unique note or an unambiguous follow-up, never an unrelated attachment', async () => {
+  const file = '一年级/Lab—notes.md';
+  const image = { path: file, basis: 'image', quote: '![[图.png]]', line: 3, imageHash: 'a', image: '图.png' };
+  const calls = [];
+  const store = { imageText: { enabled: true, notes: new Map([[file, {}]]),
+    async readNoteImages(args) {
+      calls.push(args);
+      return { items: [{ passage: { ...image, path: args.path } }] };
+    } } };
+  const conversation = { messages: [{ role: 'assistant', relatedImages: [image] }] };
+  const ask = async (prompt, chat, options = {}) => {
+    const task = { prompt, kind: 'qa', abortController: new AbortController(), candidates: [], ...options };
+    await supplementImages(store, task, chat);
+    return task;
+  };
+  assert.equal((await ask('Lab-notes 的两张配图？')).candidates[0].path, file);
+  assert.equal((await ask('Show me the chart in Lab Notes please')).candidates[0].path, file);
+  await ask('Lab-notesA 配图');
+  await ask('Lab-notes 今天做了什么？');
+  await ask('这张图是什么？', conversation, { attachments: [{ kind: 'image' }] });
+  await ask('Lab-notes 配图', null, { kind: 'diary' });
+  assert.equal(calls.length, 2);
+  await ask('那另外一张呢？', conversation);
+  assert.equal(calls.at(-1).path, file);
+  assert.equal(calls.at(-1).line, 3);
+  store.imageText.notes.set('二年级/Lab-notes.md', {});
+  assert.equal((await ask('Lab-notes 的配图', conversation)).ambiguousImages, true);
+  assert.equal(calls.length, 3);
+  const target = await ask('一年级/Lab—notes.md 里的箭头？');
+  assert.equal(target.candidates[0].path, file);
+  registerEvidence(target, image);
+  registerEvidence(target, { ...image });
+  assert.deepEqual(relatedImages(store, target, {}), [image]);
+  assert.deepEqual(relatedImages(store, target, { x: image }), []);
+  const text = { ...image, basis: 'ocr', quote: '实验 · ' + title, imageHash: 'b' };
+  const other = await ask('笔记里有“' + title + '”吗');
+  registerEvidence(other, text);
+  assert.deepEqual(relatedImages(store, other, {}), [text]);
+  store.imageText.enabled = false;
+  assert.deepEqual(relatedImages(store, other, {}), []);
+  assert.equal((await ask('Lab-notes 的配图')).checkedImages, undefined);
+});
+
+test('a generic SDK image read is denied before it can reach the model', { timeout: 60_000 }, async t => {
+  const requests = [];
+  const { call, manager } = await sdkApplication(t, {
+    prepareProject: async p => {
+      await put(p.vaultPath, image, png);
+      await put(p.vaultPath, relative, '![[示意 图.png]]');
+    },
+    fetch: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      requests.push(JSON.stringify(body.messages));
+      if (requests.length === 1) return messageResponse({ type: 'tool_use', id: 'request_raster',
+        name: 'Read', input: { file_path: image } }, 'tool_use');
+      return messageResponse({ type: 'text', text: '需要使用笔记图片工具。' }, 'end_turn');
+    },
+  });
+  manager.store.imageText.recognizer = fake();
+  const status = await manager.publicStatus('admin');
+  const res = await call('/api/knowledge/tasks', { method: 'POST', body: JSON.stringify({
+    kind: 'qa', prompt: '课堂笔记写了什么？', model: status.models[0].id, effort: 'low',
+  }) });
+  const task = manager.tasks.get((await res.json()).taskId);
+  await waitFor(() => ['completed', 'failed'].includes(task.status));
+  assert.equal(task.status, 'completed');
+  assert.equal(requests.length, 2);
+  assert.match(requests[1], /图片只能用 ReadNoteImages|原图需要用户主动添加/);
+  assert(requests.every(text => !text.includes('iVBORw0KGgo') && !text.includes('"type":"image"')));
 });

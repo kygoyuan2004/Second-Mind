@@ -700,6 +700,10 @@ export class KnowledgeIndex {
     }
   }
 
+  setVaultChangeListener(listener) {
+    this.onVaultChange = listener;
+  }
+
   scheduleRebuild(delay = this.watchDebounceMs) {
     if (this.closed) return;
     clearTimeout(this.watchTimer);
@@ -714,7 +718,13 @@ export class KnowledgeIndex {
     const directories = directoriesInput || (await walkFiles(this.root)).directories;
     for (const directory of directories) {
       try {
-        const watcher = fs.watch(directory, { persistent: false }, () => this.scheduleRebuild());
+        const watcher = fs.watch(directory, { persistent: false }, (event, name) => {
+          this.scheduleRebuild();
+          if (!this.onVaultChange || this.closed) return;
+          // Hints only. Consumers resolve files again with their own vault policy.
+          const relative = name ? path.relative(this.root, path.join(directory, name)).split(path.sep).join('/') : '';
+          this.onVaultChange(relative, event);
+        });
         watcher.on('error', () => this.scheduleRebuild());
         this.watchers.push(watcher);
       } catch {}
@@ -736,6 +746,7 @@ export class KnowledgeIndex {
     const loaded = await this.readDocument(relative);
     if (!loaded) return null;
     const content = loaded.buffer.toString('utf8');
+    this.onVaultChange?.(relative, 'observed', loaded.stat, content);
     return { stat: loaded.stat, hash: sha256(loaded.buffer), content, chunks: chunkDocument(relative, content) };
   }
 
@@ -899,6 +910,7 @@ export class KnowledgeIndex {
       const stat = await fsp.lstat(path.join(this.root, relative)).catch(() => null);
       if (!stat?.isFile() || stat.isSymbolicLink() || stat.size > MAX_TEXT_BYTES) continue;
       livePaths.push(relative);
+      this.onVaultChange?.(relative, 'observed', stat);
       const indexed = this.generation.files[relative];
       if (
         indexed && indexed.size === stat.size &&

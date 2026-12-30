@@ -17,6 +17,7 @@ export class SdkKnowledgeStore extends KnowledgeStore {
     this.config = config;
     this.readPolicy = new VaultPathPolicy(config.vaultPath, config.excludedPaths);
     this.imageText = new ImageTextIndex({ policy: this.readPolicy, dataDir: config.dataDir });
+    index?.setVaultChangeListener?.((...args) => this.imageText.changed(...args));
     this.legacyConfig = legacyConfig;
     this.recoveryRoot = path.join(config.dataDir, 'recovery');
   }

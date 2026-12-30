@@ -192,6 +192,11 @@ export class IndexRouter {
     this.ready = Promise.resolve(options.activeIndex.ready).then(() => this);
   }
 
+  setVaultChangeListener(listener) {
+    this.onVaultChange = listener;
+    this._active.index.setVaultChangeListener?.(listener);
+  }
+
   get policy() {
     return this._active.index.policy;
   }
@@ -524,6 +529,7 @@ export class IndexRouter {
       job.phase = 'switching';
       const previous = this._active;
       this._active = slotFor(job.candidate, job.revision, job.slotId);
+      this._active.index.setVaultChangeListener?.(this.onVaultChange);
       switched = true;
       job.candidate = null;
       job.generation = candidateStatus.generation;

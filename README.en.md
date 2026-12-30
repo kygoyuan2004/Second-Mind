@@ -134,7 +134,7 @@ The desktop workspace has six built-in templates each for **Notes** (随心记) 
 
 ## Find words inside a screenshot
 
-Search for the slide title in **搜原文** and open the image hit to check the original, note and line. The host indexes text in local Markdown and Obsidian embeds with an offline OCR worker. The first scan takes time. Expand **图片文字** for progress. The assistant can cite matching excerpts. External AI providers may receive these excerpts when you ask a question. Check technical symbols, diagrams and handwriting against the image. [Coverage, cache and privacy](docs/image-search.md)
+Search for the slide title in **搜原文** and open the image hit to check the original, note and line. The host indexes text in local Markdown and Obsidian embeds with an offline OCR worker. The first scan takes time. Expand **图片文字** for progress. The assistant can cite matching excerpts. If you remember the note but not the words in a slide, ask it to compare adjacent images in that note. Local suggestions appear separately from citations. To analyze a diagram, open the image on the desktop, choose **加入提问** and send the attachment to an image-capable model. External AI providers may receive these excerpts when you ask a question. Check technical symbols, diagrams and handwriting against the image. [Coverage, cache and privacy](docs/image-search.md)
 
 ## Keep writing on your phone
 

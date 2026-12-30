@@ -1,6 +1,9 @@
 import { confirmPassage, registerEvidence } from './knowledge-evidence.mjs';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import { canReadImages, imageDescription, readNoteImages } from '../note-image-tool.mjs';
+
+export const READ_NOTE_IMAGES_TOOL = 'mcp__knowledge__ReadNoteImages';
 import { KNOWLEDGE_SEARCH_TOOL } from './subagent-policy.mjs';
 
 export function createKnowledgeSearchServer(store, task, options = {}) {
@@ -21,6 +24,18 @@ export function createKnowledgeSearchServer(store, task, options = {}) {
             return { isError: true, content: [{ type: 'text', text: error.message }] };
           }
         }, { alwaysLoad: true }),
+      ...(canReadImages(store, task) ? [tool('ReadNoteImages', imageDescription, {
+        path: z.string().min(1).max(4096).describe('Markdown 笔记的库内相对路径'),
+        line: z.number().int().positive().optional(), query: z.string().min(1).max(200).optional(),
+        offset: z.number().int().min(0).max(1_000_000).optional(), limit: z.number().int().min(1).max(4).optional(),
+      }, async input => {
+        try {
+          const result = await readNoteImages(store, task, input);
+          return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+        } catch {
+          return { isError: true, content: [{ type: 'text', text: '请核对笔记路径、行号和图片文字设置。' }] };
+        }
+      }, { alwaysLoad: true })] : []),
       tool(
         'KnowledgeSearch',
         '用新的检索表达式重新查询知识库。适合复杂追问、同义改写、跨文档核验和“列出全部”。不接受根目录或任务模式参数。',

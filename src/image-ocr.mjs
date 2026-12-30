@@ -55,20 +55,28 @@ async function recognize(bytes, signal) {
     });
     const { data } = await Promise.race([worker.recognize(bytes), abort]);
     const key = line => line.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-    let known = key(data.text);
-    if (known.length >= 140 && data.confidence >= 60) return data.text;
+    // Solid shapes and arrows sometimes look like one or two characters in
+    // sparse mode. Keep the location, but don't present that noise as text.
+    const readable = result => {
+      const length = key(result.text).length;
+      return length && (length >= 4 || result.confidence >= 35) ? result.text : '';
+    };
+    const primary = readable(data);
+    let known = key(primary);
+    if (known.length >= 140 && data.confidence >= 60) return primary;
     // A sparse slide may have legible paragraphs while stand-alone labels
     // and numbers were skipped. Keep the primary layout and add unique text.
     const second = await Promise.race([worker.recognize(bytes, { tessedit_pageseg_mode: '11' }), abort]);
-    if (!known) return second.data.text;
+    const sparse = readable(second.data);
+    if (!known) return sparse;
     const extra = [];
-    for (const line of second.data.text.split('\n')) {
+    for (const line of sparse.split('\n')) {
       const token = key(line);
       if (token.length < 2 || known.includes(token)) continue;
       extra.push(line);
       known += '\n' + token;
     }
-    return [data.text, ...extra].join('\n');
+    return [primary, ...extra].join('\n');
   } catch (e) {
     await shutdown();
     throw e;

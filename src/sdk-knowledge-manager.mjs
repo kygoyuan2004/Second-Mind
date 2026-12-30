@@ -159,6 +159,12 @@ export class SdkKnowledgeManager extends KnowledgeAgentManager {
       const args = input.tool_input || {};
       const target = args.file_path || args.path || task.root;
       const relative = path.relative(task.root, path.resolve(task.root, target));
+      // Embedded raster images are read through local OCR only. Never let a
+      // model's generic Read request turn a private screenshot into an upload.
+      if (input.tool_name === 'Read' && /\.(?:png|jpe?g|webp|gif|avif|heic|bmp|tiff?)$/iu.test(relative.trim())) {
+        return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny',
+          permissionDecisionReason: '图片只能用 ReadNoteImages 读取笔记内的图片文字。原图需要用户主动添加到提问。' } };
+      }
       const pattern = input.tool_name === 'Glob' ? String(args.pattern || '') : '';
       const invalid = relative.startsWith('..') || path.isAbsolute(relative) || target.includes('\0')
         || pattern.replaceAll('\\', '/').split('/').includes('..')

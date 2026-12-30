@@ -6,7 +6,7 @@ export function registerEvidence(task, passage) {
   task.evidence ??= new Map();
   const id = crypto.createHash('sha256').update(JSON.stringify([
     passage.path, passage.line, passage.quote,
-    ...(passage.basis === 'ocr' ? ['ocr', passage.image, passage.imageHash] : []),
+    ...(['ocr', 'image'].includes(passage.basis) ? [passage.basis, passage.image, passage.imageHash] : []),
   ])).digest('hex').slice(0, 16);
   task.evidence.set(id, passage);
   return `〔依据：${id}〕`;

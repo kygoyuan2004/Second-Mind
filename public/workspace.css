@@ -1264,3 +1264,10 @@ dialog::backdrop { background: #0a1d364f; backdrop-filter: none; }
 .image-proof { display: grid; gap: 12px; justify-items: start; }
 .image-proof img { width: 100%; max-height: 53dvh; border-radius: 8px; object-fit: contain; }
 .image-proof p { color: var(--copy); font-size: 14px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.image-proof-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.image-proof-actions small { width: 100%; color: var(--copy); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.image-proof .image-question { color: var(--pen); border-color: currentColor; font-weight: 600; }
+.image-proof .image-question:disabled { opacity: .6; }
+.related-note-images { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-top: 16px; font-size: 13px; color: var(--copy); }
+.related-note-images button { color: var(--pen); border: 1px solid var(--line); background: transparent; padding: 6px 10px; border-radius: 7px; font: inherit; overflow-wrap: anywhere; max-width: 100%; min-height: 36px; }
+.related-note-images button:hover { background: var(--selected); }

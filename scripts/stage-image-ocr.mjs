@@ -13,7 +13,8 @@ export async function stageImageOcr(backend) {
   const files = [
     path.join(dir, 'public/paired-workspace.js'), path.join(dir, 'src/image-ocr.mjs'),
     path.join(dir, 'src/device-workspace.mjs'), path.join(dir, 'src/device-media.mjs'),
-    path.join(dir, 'src/image-text.mjs'), path.join(modules, 'image-size/package.json'),
+    path.join(dir, 'src/image-text.mjs'), path.join(dir, 'src/note-image-tool.mjs'),
+    path.join(modules, 'image-size/package.json'),
     path.join(modules, 'tesseract.js/src/worker-script/node/index.js'),
     path.join(chinese, '4.0.0_best_int/chi_sim.traineddata.gz'),
     ...['', '-simd', '-relaxedsimd', '-lstm', '-simd-lstm', '-relaxedsimd-lstm'].flatMap(cpu =>

@@ -201,6 +201,10 @@ export class IndexRouter {
     return this._active.index.policy;
   }
 
+  get watching() {
+    return this._active.index.watching === true;
+  }
+
   get activeRevision() {
     return this._active.revision;
   }

@@ -1,8 +1,9 @@
 import { confirmPassage, registerEvidence } from './knowledge-evidence.mjs';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { canReadImages, imageDescription, readNoteImages } from '../note-image-tool.mjs';
+import { canReadImages, imageDescription, findImagesDescription, findNoteImages, readNoteImages } from '../note-image-tool.mjs';
 
+export const FIND_NOTE_IMAGES_TOOL = 'mcp__knowledge__FindNoteImages';
 export const READ_NOTE_IMAGES_TOOL = 'mcp__knowledge__ReadNoteImages';
 import { KNOWLEDGE_SEARCH_TOOL } from './subagent-policy.mjs';
 
@@ -24,9 +25,17 @@ export function createKnowledgeSearchServer(store, task, options = {}) {
             return { isError: true, content: [{ type: 'text', text: error.message }] };
           }
         }, { alwaysLoad: true }),
-      ...(canReadImages(store, task) ? [tool('ReadNoteImages', imageDescription, {
-        path: z.string().min(1).max(4096).optional().describe('已知的 Markdown 笔记路径，跨笔记找图时省略'),
-        clues: z.array(z.string().min(1).max(24)).min(1).max(8).optional(),
+      ...(canReadImages(store, task) ? [tool('FindNoteImages', findImagesDescription, {
+        query: z.string().min(1).max(200), clues: z.array(z.string().min(1).max(24)).min(1).max(8),
+      }, async input => {
+        try {
+          const result = await findNoteImages(store, task, input);
+          return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+        } catch {
+          return { isError: true, content: [{ type: 'text', text: '请检查图片文字设置及输入的关键词。' }] };
+        }
+      }, { alwaysLoad: true }), tool('ReadNoteImages', imageDescription, {
+        path: z.string().min(1).max(4096).describe('需要回读的 Markdown 笔记路径'),
         line: z.number().int().positive().optional(), query: z.string().min(1).max(200).optional(),
         offset: z.number().int().min(0).max(1_000_000).optional(), limit: z.number().int().min(1).max(4).optional(),
       }, async input => {
@@ -34,7 +43,7 @@ export function createKnowledgeSearchServer(store, task, options = {}) {
           const result = await readNoteImages(store, task, input);
           return { content: [{ type: 'text', text: JSON.stringify(result) }] };
         } catch {
-          return { isError: true, content: [{ type: 'text', text: '跨笔记找图传 query 和可选的 clues。查看原文传 path 和可选的 line。请检查图片文字设置。' }] };
+          return { isError: true, content: [{ type: 'text', text: '请用 FindNoteImages 跨笔记找图，查看图片文字传 path 和可选的 line。请检查图片文字设置。' }] };
         }
       }, { alwaysLoad: true })] : []),
       tool(

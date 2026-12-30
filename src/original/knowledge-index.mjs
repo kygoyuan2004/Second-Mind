@@ -601,6 +601,7 @@ export class KnowledgeIndex {
     this.queryVectors = new Map();
     this.rankingCache = new Map();
     this.watchers = [];
+    this.watching = false;
     this.watchTimer = null;
     this.reconcileTimer = null;
     this.rebuildPromise = null;
@@ -714,6 +715,7 @@ export class KnowledgeIndex {
   async refreshWatchers(directoriesInput) {
     for (const watcher of this.watchers) watcher.close();
     this.watchers = [];
+    this.watching = false;
     if (!this.watchEnabled || this.closed) return;
     const directories = directoriesInput || (await walkFiles(this.root)).directories;
     for (const directory of directories) {
@@ -725,10 +727,15 @@ export class KnowledgeIndex {
           const relative = name ? path.relative(this.root, path.join(directory, name)).split(path.sep).join('/') : '';
           this.onVaultChange(relative, event);
         });
-        watcher.on('error', () => this.scheduleRebuild());
+        watcher.on('error', () => {
+          this.watching = false;
+          this.scheduleRebuild();
+        });
         this.watchers.push(watcher);
       } catch {}
     }
+    // A watch requested in config may fail on just some of the directories.
+    this.watching = directories.length > 0 && this.watchers.length === directories.length;
   }
 
   async readDocument(relative) {
@@ -1208,6 +1215,7 @@ export class KnowledgeIndex {
     clearInterval(this.reconcileTimer);
     for (const watcher of this.watchers) watcher.close();
     this.watchers = [];
+    this.watching = false;
   }
 }
 

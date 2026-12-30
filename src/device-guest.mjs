@@ -139,7 +139,7 @@ export function createGuest({ context, createTask, ai, model, effort, modelCatal
         lastSearch = now();
         const index = store.imageText;
         const byClue = message.imageClues === true;
-        const hits = byClue ? (index?.enabled ? await index.clues(input) : [])
+        const hits = byClue ? (index?.enabled ? await index.clues(input, { recheck: !store.index?.watching }) : [])
           : await store.keywordSearch(input, { limit: 8, taskMode: 'normal' });
         return {
           ...(index?.status().running ? { imagesPending: true } : {}),

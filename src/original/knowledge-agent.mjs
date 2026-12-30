@@ -16,7 +16,7 @@ import {
 import { KnowledgeStore } from './knowledge-store.mjs';
 import { KnowledgeIndex } from './knowledge-index.mjs';
 import {
-  KNOWLEDGE_SEARCH_TOOL, CITE_PASSAGE_TOOL, READ_NOTE_IMAGES_TOOL,
+  KNOWLEDGE_SEARCH_TOOL, CITE_PASSAGE_TOOL, READ_NOTE_IMAGES_TOOL, FIND_NOTE_IMAGES_TOOL,
   createKnowledgeSearchServer,
 } from './knowledge-search-mcp.mjs';
 import { KnowledgeTranscriber } from './knowledge-transcriber.mjs';
@@ -98,6 +98,7 @@ function toolLabel(value) {
     Grep: '搜索正文',
     [KNOWLEDGE_SEARCH_TOOL]: '混合检索知识库',
     [READ_NOTE_IMAGES_TOOL]: '查阅图片文字和上下文',
+    [FIND_NOTE_IMAGES_TOOL]: '按线索找图',
     WebSearch: '联网搜索',
     [TAVILY_SEARCH_TOOL]: 'Tavily 联网搜索',
     [TAVILY_EXTRACT_TOOL]: 'Tavily 网页读取',
@@ -1107,8 +1108,8 @@ export class KnowledgeAgentManager {
     if (!withoutVault) allowedTools.push('Read(./**)', 'Glob(./**)', 'Grep(./**)');
     if (qa) allowedTools.push(KNOWLEDGE_SEARCH_TOOL, CITE_PASSAGE_TOOL);
     if (qa && canReadImages(this.store, task)) {
-      tools.push(READ_NOTE_IMAGES_TOOL);
-      allowedTools.push(READ_NOTE_IMAGES_TOOL);
+      tools.push(READ_NOTE_IMAGES_TOOL, FIND_NOTE_IMAGES_TOOL);
+      allowedTools.push(READ_NOTE_IMAGES_TOOL, FIND_NOTE_IMAGES_TOOL);
     }
     if (enableSubagents) allowedTools.push('Agent');
     if (task.webSearch) allowedTools.push(TAVILY_SEARCH_TOOL, TAVILY_EXTRACT_TOOL);

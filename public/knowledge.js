@@ -1672,7 +1672,7 @@ function renderSemanticSearchAction(query, partial = false) {
   elements.searchResults.append(empty);
 }
 
-async function runSearch(mode = 'keyword', requestedQuery = '') {
+async function runSearch(mode = 'keyword', requestedQuery = '', afterIndex = false) {
   const query = String(requestedQuery || elements.searchInput.value).trim();
   if (!query) {
     clearSearchResults();
@@ -1694,6 +1694,7 @@ async function runSearch(mode = 'keyword', requestedQuery = '') {
 
   try {
     const parameters = new URLSearchParams({ q: query, limit: '30', mode });
+    if (afterIndex && mode === 'image-clues') parameters.set('afterIndex', '1');
     const payload = await api(`/api/knowledge/search?${parameters}`, { signal: controller.signal });
     if (requestId !== state.searchRequestId) return;
     if (payload?.route !== mode) {
@@ -1790,7 +1791,7 @@ async function reportImages(action) {
       const { query, requestId, mode } = waitingForImages;
       waitingForImages = undefined;
       if (status.enabled && state.searchRequestId === requestId && elements.searchInput.value.trim() === query) {
-        void runSearch(mode, query);
+        void runSearch(mode, query, true);
       }
     }
   } catch {
@@ -1839,8 +1840,10 @@ function showRelatedImages(answer, pictures) {
   const links = document.createElement('div');
   links.className = 'related-note-images';
   const title = document.createElement('span');
-  title.textContent = pictures.some(picture => picture?.partialMatch)
-    ? '仅匹配部分词语，可打开原图核对' : '本机找到的相关配图';
+  title.textContent = pictures.some(picture => picture?.agentReviewed)
+    ? 'Agent 查阅过的配图，点开核对'
+    : pictures.some(picture => picture?.partialMatch)
+      ? '仅匹配部分词语，可打开原图核对' : '本机找到的相关配图';
   links.append(title);
   for (const picture of pictures) {
     if (!picture?.path || !picture.imageHash || !Number.isSafeInteger(picture.line)) continue;

@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { VaultPathPolicy } from '../src/path-policy.mjs';
 import { ImageTextIndex, imageEmbeds, mergeImageHits } from '../src/image-text.mjs';
-import { relatedImages, supplementImages } from '../src/note-image-tool.mjs';
+import { findNoteImages, readNoteImages, relatedImages, supplementImages } from '../src/note-image-tool.mjs';
 import { registerEvidence } from '../src/original/knowledge-evidence.mjs';
 import { temporaryProject } from './helpers.mjs';
 import { messageResponse, sdkApplication, waitFor } from './sdk-test-helpers.mjs';
@@ -198,6 +198,28 @@ test('a newly pasted image reaches the next search even without filesystem notif
   assert.equal(actual.length, 1);
   await put(project.vaultPath, relative, '删除嵌图');
   assert.deepEqual(await search('keyword'), []);
+});
+
+test('a manual image clue search catches a new slide without a watcher or preceding text search', async t => {
+  const { project, call, manager } = await sdkApplication(t, { config: { retrieval: { watch: false } } });
+  const index = manager.store.imageText;
+  const calls = [];
+  index.recognizer = fake(title, calls);
+  await index.refresh();
+  assert.equal(index.status().total, 0);
+  await put(project.vaultPath, image, png);
+  await put(project.vaultPath, relative, '# 课堂\n![[示意 图.png]]\n');
+  const look = async extra => (await (await call('/api/knowledge/search?' +
+    new URLSearchParams({ mode: 'image-clues', q: '哪里画了棱镜', ...extra }))).json()).results;
+  assert.deepEqual((await look())[0]?.passages[0]?.line, 2);
+  let scans = 0;
+  const previous = index.scan.bind(index);
+  index.scan = (...args) => { scans++; return previous(...args); };
+  assert.deepEqual((await look({ afterIndex: '1' }))[0]?.passages[0]?.line, 2);
+  assert.equal(scans, 0, 'an automatic update should not start another scan');
+  await put(project.vaultPath, relative, '# 移动到下面\n\n![[示意 图.png]]\n');
+  assert.deepEqual((await look())[0]?.passages[0]?.line, 3);
+  assert.equal(calls.length, 1);
 });
 
 test('targeted reads return nearby slides even before indexing and never follow a user-supplied image path', async t => {
@@ -436,6 +458,7 @@ test('a title-only question checks for a second nearby match during backfill and
 });
 
 test('image clues return uncited locations first and require the agent to reopen a matching note', { timeout: 60_000 }, async t => {
+  const findTool = 'mcp__knowledge__FindNoteImages';
   const toolName = 'mcp__knowledge__ReadNoteImages';
   const requests = [];
   const { call, manager } = await sdkApplication(t, {
@@ -448,7 +471,7 @@ test('image clues return uncited locations first and require the agent to reopen
       const body = JSON.parse(init.body);
       const data = JSON.stringify(body.messages);
       requests.push({ data, tools: body.tools?.map(tool => tool.name) });
-      if (requests.length === 1) return messageResponse({ type: 'tool_use', id: 'find_slide', name: toolName,
+      if (requests.length === 1) return messageResponse({ type: 'tool_use', id: 'find_slide', name: findTool,
         input: { query: '玻璃折射时光谱的变化', clues: ['紫光', '黄光'] } }, 'tool_use');
       if (requests.length === 2) return messageResponse({ type: 'tool_use', id: 'slide_read', name: toolName,
         input: { path: relative, line: 2 } }, 'tool_use');
@@ -468,6 +491,7 @@ test('image clues return uncited locations first and require the agent to reopen
   assert.equal(task.status, 'completed');
   assert(requests[0].tools.includes(toolName));
   assert.doesNotMatch(requests[0].data, /紫光向左偏折|黄光较弱/);
+  assert(requests[0].tools.includes(findTool));
   assert.match(requests[1].data, /image-clues/);
   assert.match(requests[1].data, /紫光向左偏折/);
   assert.doesNotMatch(requests[1].data, /示意 图\.png|第二张\.png|〔依据：[a-f0-9]{16}〕/u);
@@ -617,4 +641,58 @@ test('alternate phrasing requires two independent clues and a fresh read before 
     return original(args, signal);
   };
   assert.equal((await ask(query)).checkedImages, undefined);
+});
+
+test('instructions to check a note cannot promote a generic search tutorial to answer evidence', async t => {
+  const project = await temporaryProject('image-instructions-');
+  const { vaultPath: root, dataDir } = project;
+  const policy = await new VaultPathPolicy(root, []).initialize();
+  const index = new ImageTextIndex({ policy, dataDir,
+    recognizer: fake('课堂问题 笔记的查找方法，核对笔记示例。按关键词查找这几张图片。') });
+  t.after(async () => { await index.close(); await project.cleanup(); });
+  await index.initialize();
+  await put(root, image, png);
+  await put(root, relative, '# 示例\n![[示意 图.png]]');
+  await index.refresh();
+  const store = { imageText: index };
+  for (const prompt of ['想知道门票价格，帮忙核对笔记', '笔记中的问题是地铁线路如何设计？',
+    '找物理课的波长，试几个关键词查图片文字']) {
+    const task = { kind: 'qa', candidates: [], prompt, abortController: new AbortController() };
+    await supplementImages(store, task);
+    assert.equal(task.checkedImages, undefined);
+    assert.equal(task.evidence, undefined);
+  }
+  // Keep literal searches and explicit requests available for the same words.
+  assert.equal((await index.search('核对笔记')).length, 1);
+  const task = { kind: 'qa', prompt: '我想找一张讲义图', abortController: new AbortController() };
+  const args = { query: '课堂', clues: ['问题', '核对笔记'] };
+  assert.equal((await findNoteImages(store, task, args)).items.length, 1);
+  assert.equal(task.evidence, undefined);
+  assert.deepEqual(relatedImages(store, task, {}), []);
+  await readNoteImages(store, task, { path: relative, line: 2 });
+  const uncited = relatedImages(store, task, {});
+  assert.equal(uncited.length, 1);
+  assert.equal(uncited[0].agentReviewed, true);
+  assert.equal(uncited[0].line, 2);
+  assert.deepEqual(relatedImages(store, task, Object.fromEntries(task.evidence)), []);
+  // A lone shared word should not add a suggested image to the answer.
+  const weak = { kind: 'qa', prompt: '课堂成绩单在哪里？', abortController: new AbortController() };
+  const candidate = await findNoteImages(store, weak, { query: weak.prompt, clues: ['课堂', '成绩单'] });
+  assert.equal(candidate.items.length, 1);
+  assert.match(candidate.note, /孤立词语/);
+  await readNoteImages(store, weak, { path: relative, line: 2 });
+  assert.deepEqual(relatedImages(store, weak, {}), []);
+  // A changed file at the same location must not inherit the earlier hint.
+  const other = { kind: 'qa', prompt: task.prompt, abortController: new AbortController() };
+  await findNoteImages(store, other, args);
+  await put(root, image, Buffer.concat([png, Buffer.of(4)]));
+  await readNoteImages(store, other, { path: relative, line: 2 });
+  assert.deepEqual(relatedImages(store, other, {}), []);
+  for (const options of [{ kind: 'diary' }, { learningReview: true }, { ambiguousImages: true }]) {
+    await assert.rejects(findNoteImages(store, { ...task, ...options }, args));
+  }
+  task.abortController.abort();
+  await assert.rejects(findNoteImages(store, task, args), { name: 'AbortError' });
+  await index.setEnabled(false);
+  await assert.rejects(findNoteImages(store, { kind: 'qa' }, args));
 });

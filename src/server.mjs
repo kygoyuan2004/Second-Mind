@@ -1279,7 +1279,9 @@ export async function createApp(configInput, dependencies = {}) {
           if (!query || query.length > 200) throw httpError(400, '请输入 200 字以内的图片线索。', 'INVALID_SEARCH_QUERY');
           const index = context.store.imageText;
           if (!index?.enabled) throw httpError(409, '请先开启图片文字搜索。', 'OCR_DISABLED');
-          const results = await index.clues(query);
+          // This route bypasses ordinary text search and its file change checks.
+          const recheck = !context.store.index?.watching && url.searchParams.get('afterIndex') !== '1';
+          const results = await index.clues(query, { recheck });
           return json(res, 200, { route: mode, query, results, ...contextIdentity(context),
             imagesPending: Boolean(index.status().running),
             diagnostics: { embeddingUsed: false, rerankerUsed: false } });

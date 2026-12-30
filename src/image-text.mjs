@@ -179,6 +179,10 @@ function clueTerms(query, alternatives) {
 // pairs twice. A fragment inside a longer word needs a second, nearby anchor
 // in both strings. These are retrieval hints, not a claim of semantic identity.
 function phraseMatch(query, sample, terms) {
+  // Requests like "find the slide and check my notes" can occur nearly
+  // verbatim in unrelated tutorials. Keep those words searchable on demand,
+  // but require subject matter for an automatic match.
+  const subject = query.replace(/(?:核对|查证|笔记|查找|图片|截图|文件名|问题|原图|关键词|关键字|原文|线索|工具|引用|查阅|同义词|近义词)/gu, ' ');
   const gap = (text, a, b) => {
     const x = text.indexOf(a), y = text.indexOf(b);
     if (x < 0 || y < 0) return Infinity;
@@ -188,7 +192,7 @@ function phraseMatch(query, sample, terms) {
   return terms.some(a => a.whole && terms.some(b => {
     if (a.word.includes(b.word) || b.word.includes(a.word)) return false;
     const window = b.whole ? 22 : 4;
-    return gap(query, a.word, b.word) <= window && gap(sample, a.word, b.word) <= window;
+    return gap(subject, a.word, b.word) <= window && gap(sample, a.word, b.word) <= window;
   }));
 }
 
@@ -493,14 +497,14 @@ export class ImageTextIndex {
     } catch { return false; }
   }
 
-  async ensure(signal) {
+  async ensure(signal, recheck = false) {
     if (!this.enabled || this.closed) return;
     const changed = this.changes.size > 0;
-    if (!this.lastScan || Date.now() - (this.catalog?.at || this.lastScan) > 60_000) void this.refresh();
+    if (recheck || !this.lastScan || Date.now() - (this.catalog?.at || this.lastScan) > 60_000) void this.refresh();
     else if (changed) void this.refresh({ observed: true });
     // A question right after a paste may wait briefly for fresh OCR. Never
     // block the main retrieval route on a whole-library backfill.
-    if (this.active && (changed || this.updatingEdits || (!this.lastScan && !this.entries.size))) {
+    if (this.active && (recheck || changed || this.updatingEdits || (!this.lastScan && !this.entries.size))) {
       const deadline = delay(3200, undefined, { signal, ref: false });
       await Promise.race([this.active, deadline]);
       // The current pass may have taken its snapshot before the edit. Give
@@ -555,7 +559,7 @@ export class ImageTextIndex {
     return this.enabled && !this.closed ? results : [];
   }
 
-  async clues(query, { alternatives = [], signal } = {}) {
+  async clues(query, { alternatives = [], signal, recheck = false } = {}) {
     if (typeof query !== 'string' || query.length > 200 || !query.trim() ||
         !Array.isArray(alternatives) || alternatives.length > 8 ||
         alternatives.some(term => typeof term !== 'string' || !term.trim() || term.length > 24)) {
@@ -565,7 +569,7 @@ export class ImageTextIndex {
     if (!this.enabled || this.closed) return [];
     const terms = clueTerms(query, alternatives);
     if (!terms.length) return [];
-    await this.ensure(signal);
+    await this.ensure(signal, recheck);
     const epoch = this.reads.signal;
     const candidates = [];
     const content = new Map();

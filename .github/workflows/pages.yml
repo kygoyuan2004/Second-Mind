@@ -81,7 +81,7 @@ jobs:
       - name: Verify published releases and SHA-256 records
         env:
           RELEASE_READ_TOKEN: ${{ github.token }}
-        run: node scripts/sync-download-releases.mjs --check
+        run: node scripts/sync-download-releases.mjs --check --latest
 
       - name: Build and validate static site
         env:
@@ -137,7 +137,7 @@ jobs:
       - name: Verify published releases and SHA-256 records
         env:
           RELEASE_READ_TOKEN: ${{ github.token }}
-        run: node scripts/sync-download-releases.mjs --check
+        run: node scripts/sync-download-releases.mjs --check --latest
 
       - name: Test the deployed download center in both languages
         env:

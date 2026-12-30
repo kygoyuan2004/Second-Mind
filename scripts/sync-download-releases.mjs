@@ -29,7 +29,7 @@ function backoff(response, attempt) {
   return wait <= 90_000 ? wait : null;
 }
 
-export async function syncReleases(manifest, { checkOnly = true, token, fetchImpl = fetch, sleep = delay } = {}) {
+export async function syncReleases(manifest, { checkOnly = true, requireLatest = false, token, fetchImpl = fetch, sleep = delay } = {}) {
   async function read(url, label, options) {
     for (let attempt = 0; ; attempt++) {
       let response;
@@ -53,11 +53,17 @@ export async function syncReleases(manifest, { checkOnly = true, token, fetchImp
   // Validate the fixed repository names, tags and asset URLs before any requests.
   checkReleaseManifest(manifest);
   for (const edition of allReleases(manifest)) {
-    const url = 'https://api.github.com/repos' + new URL(edition.repo).pathname + '/releases/tags/' + releaseTag(edition);
+    // On Pages, a valid checksum for an older release is still a stale download.
+    const stable = requireLatest && edition.id !== 'pi-preview';
+    const endpoint = stable ? 'latest' : 'tags/' + releaseTag(edition);
+    const url = 'https://api.github.com/repos' + new URL(edition.repo).pathname + '/releases/' + endpoint;
     const release = JSON.parse(await read(url, edition.id + ' release metadata', {
       headers: { accept: 'application/vnd.github+json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
       redirect: 'error',
     }));
+    if (stable && release.tag_name !== releaseTag(edition)) {
+      throw new ReleaseReadError(edition.id + ' no longer points to the latest stable release. Update site/releases.json before deploying.');
+    }
     assert.equal(release.tag_name, releaseTag(edition));
     assert.equal(release.draft, false);
     assert.equal(release.prerelease, edition.id === 'pi-preview');
@@ -97,7 +103,7 @@ async function main() {
   const source = new URL('../site/releases.json', import.meta.url);
   const manifest = JSON.parse(await fs.readFile(source));
   const checkOnly = process.argv.includes('--check');
-  await syncReleases(manifest, { checkOnly, token: process.env.RELEASE_READ_TOKEN });
+  await syncReleases(manifest, { checkOnly, requireLatest: process.argv.includes('--latest'), token: process.env.RELEASE_READ_TOKEN });
   if (!checkOnly) await fs.writeFile(source, JSON.stringify(manifest, null, 2) + '\n');
   console.log('Public release files, sizes and SHA-256 records match.');
 }

@@ -24,11 +24,12 @@ function fixture() {
       digest: 'sha256:' + createHash('sha256').update(sums).digest('hex'),
     });
     responses.set(url, JSON.stringify({ tag_name: releaseTag(edition), draft: false, prerelease: edition.id === 'pi-preview', assets }));
+    if (edition.id !== 'pi-preview') responses.set(url.split('/tags/')[0] + '/latest', responses.get(url));
     responses.set(edition.checksums, sums);
   }
-  async function run(first = [], credential = token) {
+  async function run(first = [], credential = token, requireLatest = false) {
     await syncReleases(manifest, {
-      token: credential,
+      token: credential, requireLatest,
       fetchImpl: async (url, options) => {
         calls.push({ url, options });
         if (first.length) {
@@ -61,6 +62,20 @@ test('release metadata authentication is confined to the validated API, never th
     }
   }
   assert.deepEqual(waits, []);
+});
+
+test('Pages checks both latest stable releases even when older files and checksums are valid', async () => {
+  const { run, calls, responses, manifest } = fixture();
+  await run([], token, true);
+  const latest = calls.filter(call => call.url.endsWith('/releases/latest'));
+  assert.equal(latest.length, manifest.editions.length);
+  for (const { url } of latest) {
+    const actual = responses.get(url);
+    responses.set(url, JSON.stringify({ ...JSON.parse(actual), tag_name: 'v99.0.0' }));
+    await assert.rejects(run([], token, true), /latest stable release/);
+    responses.set(url, actual);
+  }
+  await run();
 });
 
 test('local checks are also supported without credentials', async () => {

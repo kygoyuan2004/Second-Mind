@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { offlineAssets, packageOfflineTrial } from './site-offline.mjs';
 import { readSamples, renderNotebook, renderTrial } from './site-trial.mjs';
-import { checkReleaseManifest, renderDownload } from './download-page.mjs';
+import { checkReleaseManifest, desktopVersion, renderDownload } from './download-page.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -171,6 +171,7 @@ export async function buildSite({ log = true } = {}) {
     const recording = await installRecording(assetOutput, language);
     const captions = await bundledCaptions(recordings, language);
     await writeFile(home, template
+      .replace('<!-- desktop-release -->', () => desktopVersion(manifest))
       .replace('<!-- notebook -->', () => renderNotebook(language, samples))
       .replace('<!-- recording -->', () => recording + '\n' + captions));
     await mkdir(directory, { recursive: true });

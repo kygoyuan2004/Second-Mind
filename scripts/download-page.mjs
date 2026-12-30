@@ -9,7 +9,6 @@ const packageSuffixes = {
   'macos/arm64/.dmg': 'macos-arm64.dmg',
   'macos/x64/.dmg': 'macos-x64.dmg',
 };
-const quarantine = 'xattr -dr com.apple.quarantine "/Applications/Second Mind Pi.app"';
 const escape = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 export function allReleases(manifest) {
@@ -20,19 +19,26 @@ export function releaseTag(edition) {
   return (edition.id === 'pi-preview' ? 'preview-v' : 'v') + edition.version;
 }
 
+export function desktopVersion(manifest) {
+  const versions = new Set(manifest.editions.map(edition => edition.version));
+  return versions.size === 1 ? 'v' + manifest.editions[0].version
+    : manifest.editions.map(edition => edition.name + ' v' + edition.version).join(' · ');
+}
+
 export function checkReleaseManifest(manifest, published = false) {
   const expected = { claude: 'Second-Mind', pi: 'Second_Mind_PIAGENT_OPTIMIZE' };
   if (manifest.editions.map(edition => edition.id).join() !== 'claude,pi') throw new Error('Both editions are required');
   if (manifest.preview && manifest.preview.id !== 'pi-preview') throw new Error('Invalid preview edition');
   for (const edition of allReleases(manifest)) {
     const id = edition.id;
+    const name = { claude: 'Claude SDK', pi: 'Pi Agent', 'pi-preview': 'Pi Agent Preview' }[id];
     const repository = expected[id === 'pi-preview' ? 'pi' : id];
     const tag = releaseTag(edition);
     const port = { claude: 8787, pi: 8788, 'pi-preview': 8789 }[id];
     const repo = 'https://github.com/kygoyuan2004/' + repository;
     const version = edition.version;
     const releaseBase = repo + '/releases/download/' + tag + '/';
-    if (!/^\d+\.\d+\.\d+$/.test(version) || edition.repo !== repo ||
+    if (!/^\d+\.\d+\.\d+$/.test(version) || edition.name !== name || edition.repo !== repo ||
         edition.release !== repo + '/releases/tag/' + tag || edition.checksums !== releaseBase + 'SHA256SUMS.txt' ||
         edition.port !== port ||
         edition.image !== 'ghcr.io/kygoyuan2004/' + repository.toLowerCase() + ':' + tag) {
@@ -55,6 +61,14 @@ export function checkReleaseManifest(manifest, published = false) {
       }
     }
   }
+  if (manifest.preview) {
+    const stable = manifest.editions.find(edition => edition.id === 'pi').version.split('.').map(Number);
+    const preview = manifest.preview.version.split('.').map(Number);
+    const difference = preview.findIndex((part, i) => part !== stable[i]);
+    if (difference === -1 || preview[difference] < stable[difference]) {
+      throw new Error('A preview must be newer than stable Pi');
+    }
+  }
 }
 
 export function renderDownload(manifest, locale) {
@@ -65,6 +79,8 @@ export function renderDownload(manifest, locale) {
   const other = base + (zh ? 'en/' : '') + 'download/';
   const pi = manifest.editions.find(edition => edition.id === 'pi');
   const preview = manifest.preview;
+  const stable = [pi, manifest.editions.find(edition => edition.id === 'claude')];
+  const downloads = preview ? [...stable, preview] : stable;
   const nameFor = edition => edition.id === 'pi-preview' ? t('Pi 测试版', 'Pi preview') : edition.name;
   const ready = edition => edition.assets.every(file => file.sha256);
   const title = t('下载 Second Mind', 'Download Second Mind');
@@ -132,7 +148,7 @@ ${snippet('Windows · PowerShell', powershell)}</article>`;
   }
   const sections = platforms.map(os => `<section class="platform-row" id="${os}" data-sync-key="platform-${os}" aria-labelledby="heading-${os}">
 <div class="platform-name"><h2 id="heading-${os}">${labels[os]}</h2><p>${escape(manifest.platforms[os][zh ? 'zh' : 'en'])}</p></div>
-${manifest.editions.map(edition => platformCell(edition, os)).join('')}</section>`).join('\n');
+${stable.map(edition => platformCell(edition, os)).join('')}</section>`).join('\n');
   const previewTitle = preview ? 'Pi Agent v' + preview.version + t(' 测试版', ' preview') : '';
   const previewSection = preview ? `<section id="pi-preview" class="download-detail preview-release" data-sync-key="pi-preview" aria-labelledby="preview-title">
 <h2 id="preview-title">${previewTitle}</h2>
@@ -150,18 +166,23 @@ ${releaseLinks(preview)}
 <meta name="description" content="${escape(description)}"><link rel="canonical" href="${origin + here}">
 <link rel="alternate" hreflang="zh-CN" href="${origin + base}download/"><link rel="alternate" hreflang="en" href="${origin + base}en/download/"><link rel="alternate" hreflang="x-default" href="${origin + base}download/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Second Mind"><meta property="og:locale" content="${t('zh_CN','en_US')}"><meta property="og:title" content="${title}"><meta property="og:description" content="${escape(description)}"><meta property="og:url" content="${origin + here}"><meta property="og:image" content="${origin + base}assets/share-${zh ? 'zh' : 'en'}.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/jpeg"><meta name="twitter:card" content="summary_large_image"><meta property="og:image:alt" content="${t('Second Mind · 问自己的笔记，点开看原文。','Second Mind · Ask your notes. Check the source.')}"><meta name="color-scheme" content="light dark">
-<link rel="icon" href="${base}favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${base}styles.css"><script src="${base}site.js" defer></script>
+<link rel="icon" href="${base}second-mind-book-16.png" type="image/png" sizes="16x16">
+<link rel="icon" href="${base}second-mind-book-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="${base}second-mind-book-180.png" sizes="180x180">
+<link rel="stylesheet" href="${base}styles.css"><script src="${base}site.js" defer></script>
 </head>
 <body class="download-page">
 <a class="skip-link" href="#main">${t('跳到主要内容','Skip to content')}</a>
-<header><nav class="shell nav" aria-label="${t('主导航','Main navigation')}"><a class="brand" href="${home}"><img class="mark" width="32" height="32" src="${base}favicon.svg" alt="Second Mind" aria-hidden="true"><strong>Second Mind</strong></a>
+<header><nav class="shell nav" aria-label="${t('主导航','Main navigation')}"><a class="brand" href="${home}"><img class="mark" width="32" height="32" src="${base}second-mind-book-180.png" alt="Second Mind" aria-hidden="true"><strong>Second Mind</strong></a>
 <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-links">${t('菜单','Menu')} ☰</button><div class="nav-links" id="nav-links">
 <a href="${home}">${t('首页','Home')}</a><a class="try-link" href="${home}try/">${t('免安装体验','Try in browser')}</a><a href="#downloads">${t('下载','Downloads')}</a><a href="#install-docker">Docker</a><a href="#checksums">${t('校验文件','Checksums')}</a><a href="${other}" hreflang="${t('en','zh-CN')}" lang="${t('en','zh-CN')}">${t('English','中文')}</a></div></nav></header>
 <main id="main" class="shell downloads">
-<section class="download-hero" data-sync-key="download-hero" aria-labelledby="page-title"><div><h1 id="page-title">${t('下载','Download')} <span>Second Mind</span></h1>
-<p>${t('第一次用，建议选 <strong>Pi Agent 正式版</strong>。支持 macOS、Windows 和 Linux，可接 OpenAI Chat Completions 或 Anthropic Messages。','New to Second Mind? Start with <strong>Pi Agent stable</strong> on macOS, Windows or Linux. It supports OpenAI Chat Completions and Anthropic Messages.')}</p>
-<p>${t('已有 Claude SDK 工作流，可继续用 <strong>Claude SDK 正式版</strong>。两版都支持 Docker。','Keeping an existing Claude SDK setup? Choose <strong>Claude SDK stable</strong>. Both editions support Docker.')}</p>
-<a class="text-link" href="${compare}">${t('比较两个版本的功能','Compare edition features')} ↗</a></div>
+<section class="download-hero" data-sync-key="download-hero" aria-labelledby="page-title"><div>
+<p class="desktop-version">${t('桌面正式版','Stable desktop release')} <strong>${escape(desktopVersion(manifest))}</strong></p>
+<h1 id="page-title">${t('下载','Download')} <span>Second Mind</span></h1>
+<p>${t('首次安装或升级旧版 Second Mind Pi，请选 <strong>Pi Agent</strong>。支持 Windows、macOS 和 Linux。','Choose <strong>Pi Agent</strong> for a first install or to upgrade from Second Mind Pi on Windows, macOS or Linux.')}</p>
+<p>${t('已在用 <strong>Claude SDK</strong>？升级时仍选这个版本。两版均支持 Docker。','Already using <strong>Claude SDK</strong>? Keep that edition. Both editions also support Docker.')}</p>
+<div class="edition-help"><a href="#first-open">${t('看新版界面与升级步骤','See the workspace and upgrade steps')} ↓</a><a class="text-link" href="${compare}">${t('比较两个版本的功能','Compare edition features')} ↗</a></div></div>
 <div class="edition-picker interactive">
   <h2>${t('选一个安装包','Find your installer')}</h2>
   <label for="target-device">${t('我的设备','My device')}</label>
@@ -174,10 +195,10 @@ ${releaseLinks(preview)}
     <option value="linux-x64-.AppImage">Linux · x64 (.AppImage)</option>
     <option value="docker">Docker · amd64 / arm64</option>
   </select>
-  <label for="target-edition">${t('使用偏好','Preference')}</label>
+  <label for="target-edition">${t('选择版本','Edition')}</label>
   <select id="target-edition">
-    <option value="pi">${t('首次安装 / OpenAI 兼容','First install / OpenAI')}</option>
-    <option value="claude">${t('沿用 Claude SDK','Keep using Claude SDK')}</option>
+    <option value="pi">${t('Pi Agent · 首次安装或升级 Pi','Pi Agent · New or upgrading Pi')}</option>
+    <option value="claude">${t('Claude SDK · 沿用原版','Claude SDK · Existing setup')}</option>
   </select>
   <div class="install-choice" aria-live="polite">
     <a class="button primary" id="suggested-file" href="#downloads">${t('查看所有正式版','See all stable releases')}</a>
@@ -186,23 +207,40 @@ ${releaseLinks(preview)}
 </div>
 </section>
 <aside class="download-try">
-  <p>${t('先看 AI 检索和引用，再选安装包。公开版已有 AI 问答，暂未包含新的摘录回顾。','Explore an AI answer before installing. Public releases support AI Q&amp;A. The new review feature is still in development.')}</p>
+  <p>${t('先看 AI 如何检索笔记、标注出处，再把有用的段落收进回顾。','See how AI finds and cites notes, then save useful passages to a review.')}</p>
   <a href="${home}try/">${t('免安装体验','Try in browser')} →</a>
 </aside>
 <nav id="downloads" class="platform-jump" aria-label="${t('选择操作系统','Choose your platform')}">${platforms.map(os => `<a href="#${os}">${labels[os]} ↓</a>`).join('')}${preview ? '<a class="preview-jump" href="#pi-preview">' + previewTitle + '</a>' : ''}</nav>
 ${sections}
 ${previewSection}
-<section id="first-open" class="download-detail" data-sync-key="first-open"><h2>${t('首次打开桌面版','Opening a desktop app')}</h2>
-<p>${t('解压示例库，在桌面版选择 Second-Mind-Demo 文件夹。连接模型后问“等第一个字特别慢，开投机解码有用吗？”，点引用核对原文。','Unzip the sample vault. Open the Second-Mind-Demo folder in the desktop app, connect a model and ask “Can speculative decoding reduce the wait for my first token?” Follow a citation to check the answer.')} <a download href="${base}assets/second-mind-demo-${zh ? 'zh' : 'en'}.zip">${t('下载示例库（ZIP）','Download sample vault (ZIP)')}</a></p>
-<h3>macOS · Pi Agent</h3><p>${t('先用下方 SHA-256 清单校验 DMG。打开映像，把 Second Mind Pi.app 拖入「应用程序」。如果提示无法验证开发者或应用已损坏，重新核对哈希后，前往「系统设置 → 隐私与安全性 → 仍要打开」。也可对这一个已核验的应用使用下列命令。','Verify the DMG against the SHA-256 list below, then drag Second Mind Pi.app to Applications. If macOS reports an unidentified developer or a damaged app, recheck the hash, then choose System Settings → Privacy &amp; Security → Open Anyway. The following command also applies to this verified app alone.')}</p>
-${snippet(t('终端 · 首次打开','Terminal · First launch'),quarantine)}
-<h3>Windows · SmartScreen</h3><p>${t('两版的 Windows 安装包均未签名。请先核对 SHA-256。若 SmartScreen 提示未知发布者，确认来源后可选「更多信息」再选「仍要运行」。','Both Windows installers are unsigned. Verify the SHA-256 first. If SmartScreen reports an unknown publisher, confirm the source, choose More info, then Run anyway.')}</p></section>
+<section id="first-open" class="download-detail" data-sync-key="first-open">
+<h2>${t('打开新版工作台','Open the new workspace')}</h2>
+<div class="workspace-guide">
+<div>
+  <h3>${t('从旧版升级','Upgrading an existing install')}</h3>
+  <p>${t('等任务完成，从应用菜单选择「退出」。关掉窗口后，程序可能还在后台运行。安装对应版本，再打开原来的知识库。使用远程工作区时，请一并更新提供服务的电脑。','Finish any running tasks and quit from the app menu. Closing the window may leave the app running. Install the same edition and open your existing vault. For a remote workspace, update the host too.')}</p>
+  <p>${t('点「切换工作区」，在页面底部核对版本号。','Choose 切换工作区 (Switch workspace) and check the version in the footer.')}</p>
+  <ul class="version-check">${stable.map(edition => '<li>Second Mind ' + edition.version + ' · ' + escape(edition.name) + '</li>').join('')}</ul>
+  <h3>${t('第一次使用','First time here?')}</h3>
+  <p>${t('点「创建示例库并进入」即可离线搜索。要让 AI 回答，点「连接模型」。','Choose 创建示例库并进入 to search a sample vault offline. Select 连接模型 to set up AI answers.')}</p>
+  <a download href="${base}assets/second-mind-demo-${zh ? 'zh' : 'en'}.zip">${t('下载示例库（ZIP）','Download sample vault (ZIP)')} ↓</a>
+</div>
+<figure>
+  <a href="${base}desktop-workspace.png"><img src="${base}desktop-workspace.png" alt="${t('Second Mind 本机工作区，左侧切换问答、日记和视频整理，底部输入关键词或问题。','Second Mind local workspace with a navigation sidebar and a search box at the bottom.')}" width="1320" height="835" loading="lazy"></a>
+  <figcaption>${t('本机工作区 · 未连接模型时的检索界面，点击放大。','Local workspace before connecting a model. Select to enlarge.')}</figcaption>
+</figure>
+</div>
+<div class="install-grid install-security">
+  <div><h3>macOS · Pi Agent</h3><p>${t('两个 DMG 均未公证。核对 SHA-256 后，把 Second Mind.app 拖入「应用程序」。升级后从这里打开新版，避免点到程序坞里的旧快捷方式。系统报告损坏或恶意软件时，请停止安装。','Both DMGs are unnotarized. Verify the SHA-256, then drag Second Mind.app to Applications. After upgrading, open it there to avoid a stale Dock shortcut. Stop if macOS reports damage or malware.')} <a href="${pi.repo}/blob/main/docs/macos-desktop.md">${t('查看 macOS 安装说明','Read the macOS guide')} ↗</a></p></div>
+  <div><h3>Windows · SmartScreen</h3><p>${t('两个安装包均未签名。请确认下载来源并核对 SHA-256。校验不符或系统报告恶意软件时，请停止安装。从旧版 Pi 升级后，打开快捷方式 Second Mind (Pi Agent)。','Both Windows installers are unsigned. Verify the source and compare the SHA-256 below. Stop if the hash differs or Windows reports malware. After upgrading Pi, use the Second Mind (Pi Agent) shortcut.')}</p></div>
+</div>
+</section>
 <section id="install-docker" class="download-detail" data-sync-key="install-docker"><h2>${t('用 Docker 安装','Install with Docker')}</h2><p>${t('先安装 Git。Linux 使用 Docker Engine 和 Compose v2，macOS 与 Windows 使用 Docker Desktop。两版的运行状态和索引都保存在 Vault 之外。Docker 部署使用独立的数据卷。共用一个 Obsidian Vault 时，请依次执行写入任务。','Install Git first. Use Docker Engine and Compose v2 on Linux, or Docker Desktop on macOS and Windows. Both editions store runtime state and indexes outside the Vault. Each Docker installation uses its own data volume. If the editions share a Vault, run writing tasks one edition at a time.')}</p>
 <p>${t('若要在以后重启或更新时沿用同一版本，在安装器显示的实例配置目录中打开','To keep the same version for future restarts or updates, open')} <code>.env</code>${t('，将',' in the instance directory printed by the installer and set')} <code>SECOND_MIND_IMAGE</code> ${t('设为上表中该版本的镜像。','to the image shown for your edition.')}</p>
-<div class="install-grid">${allReleases(manifest).map(dockerInstructions).join('')}</div></section>
+<div class="install-grid">${downloads.map(dockerInstructions).join('')}</div></section>
 <section id="checksums" class="download-detail" data-sync-key="checksums"><h2>${t('校验文件','Verify your download')}</h2>
 <p>${t('在下载目录计算文件的 SHA-256，与同版本、同文件名的记录逐字核对。','In the download folder, compute the SHA-256 and compare it with the entry for the same version and filename.')}</p>
-<div class="install-grid">${allReleases(manifest).map(edition => `<article><h3>${nameFor(edition)} <small>v${edition.version}</small></h3>${releaseLinks(edition)}
+<div class="install-grid">${downloads.map(edition => `<article><h3>${nameFor(edition)} <small>v${edition.version}</small></h3>${releaseLinks(edition)}
 ${edition.assets.filter(file => file.sha256).map(file => `<details class="hash-entry"><summary>${escape(file.name)} <small>${Math.round(file.bytes/1048576)} MiB</small></summary><code>${file.sha256}</code>${snippet(t('计算 SHA-256','Compute SHA-256'),hashCommand(file))}</details>`).join('')}</article>`).join('')}</div>
 </section>
 </main><footer class="shell download-footer"><a href="${home}">← ${t('返回 Second Mind 首页','Back to Second Mind')}</a></footer>

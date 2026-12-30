@@ -8,7 +8,7 @@ import { chromium, firefox, webkit } from 'playwright';
 import { SITE_BASE, SITE_OUTPUT, buildSite } from './site-build.mjs';
 import { verifyReviewJourneys } from './test-review-browser.mjs';
 import { validateExternalLinks } from './site-link-check.mjs';
-import { allReleases, checkReleaseManifest } from './download-page.mjs';
+import { allReleases, checkReleaseManifest, desktopVersion } from './download-page.mjs';
 
 await buildSite({ log: false });
 const release = JSON.parse(await fs.readFile(path.join(SITE_OUTPUT, 'releases.json')));
@@ -113,12 +113,17 @@ try {
           });
           assert.equal(lines, 2, 'The opening headline should fit on two lines at ' + width + 'px.');
         }
+        const releaseLabel = desktopVersion(release);
+        assert.ok((await page.locator('#hero .front-small').innerText()).includes(releaseLabel));
+        assert.equal(await page.locator('link[rel="icon"][sizes="16x16"]').getAttribute('href'),
+          SITE_BASE + 'second-mind-book-16.png');
         const cta = page.locator('#hero .button.primary');
         assert.equal((await cta.innerText()).trim(), lang === 'en' ? 'Download' : '下载应用');
         assert.equal(await page.locator('a[href="#quickstart"]').count() > 0, true);
         await tabTo(page, cta);
         await page.keyboard.press('Enter');
         await page.waitForURL(origin + home + 'download/');
+        assert.ok((await page.locator('.desktop-version').innerText()).includes(releaseLabel));
         assert.equal(await page.locator('.platform-row').count(), 4);
         if (release.preview) {
           const jump = page.locator('#downloads a[href="#pi-preview"]');
@@ -134,6 +139,10 @@ try {
         assert.equal(await page.locator('.download-hero .text-link').getAttribute('href'),
           release.editions.find(edition => edition.id === 'pi').repo + '/blob/main/' + readme + '#comparison');
         assert.ok(await page.locator('body').evaluate(e => e.scrollWidth <= window.innerWidth));
+        for (const os of ['windows', 'macos', 'linux']) {
+          const firstBuild = page.locator('#' + os + ' .edition-cell').first().locator('[data-build]').first();
+          assert.ok((await firstBuild.getAttribute('data-build')).startsWith('pi-' + os + '-'));
+        }
         const [left, right] = await Promise.all([0,1].map(i => page.locator('#windows .edition-cell').nth(i).boundingBox()));
         assert.ok(width > 520 ? right.x > left.x + left.width - 1 : right.y >= left.y + left.height - 1);
         if (mode.js) await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
@@ -201,8 +210,15 @@ try {
             await disclosure.locator('summary').click();
           }
         }
-        const block = page.locator('#first-open [data-copy-block]');
-        await verifyCommand(page, block, 'xattr -dr com.apple.quarantine "/Applications/Second Mind Pi.app"', mode.js);
+        const guide = page.locator('#first-open');
+        const instructions = await guide.innerText();
+        assert.ok(instructions.includes('Second Mind.app') && !instructions.includes('Second Mind Pi.app'));
+        for (const edition of release.editions) {
+          assert.ok(instructions.includes('Second Mind ' + edition.version + ' · ' + edition.name));
+        }
+        const screenshot = guide.locator('img');
+        await screenshot.scrollIntoViewIfNeeded();
+        assert.equal(await screenshot.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 1320);
         const contrastFailures = await page.evaluate(() => {
           const rgb = value => value.match(/[\d.]+/g).map(Number);
           const luminance = values => values.slice(0, 3).map(n => n / 255)

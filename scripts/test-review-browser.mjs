@@ -14,6 +14,7 @@ async function checkInstaller(page, release) {
   const preference = page.locator('#target-edition');
   const suggested = page.locator('#suggested-file');
   assert.equal(await suggested.getAttribute('href'), '#downloads');
+  assert.equal(await preference.inputValue(), 'pi');
   for (const edition of release.editions) {
     await preference.selectOption(edition.id);
     for (const asset of edition.assets) {

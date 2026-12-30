@@ -98,7 +98,9 @@ export function renderTrial(language, { notes, zipName, archive }, offline) {
   <meta property="og:image" content="${origin + base}assets/share-${language}.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/jpeg"><meta name="twitter:card" content="summary_large_image">
   <meta property="og:image:alt" content="${t('Second Mind · 问自己的笔记，点开看原文。','Second Mind · Ask your notes. Check the source.')}">
   <meta name="color-scheme" content="light dark">
-  <link rel="icon" href="${base}favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="${base}second-mind-book-16.png" type="image/png" sizes="16x16">
+  <link rel="icon" href="${base}second-mind-book-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="${base}second-mind-book-180.png" sizes="180x180">
   <link rel="stylesheet" href="${base}styles.css">
   <link rel="stylesheet" href="${base}trial.css">
   <script src="${base}site.js" defer></script>
@@ -109,7 +111,7 @@ export function renderTrial(language, { notes, zipName, archive }, offline) {
   <header>
     <nav class="shell nav" aria-label="${t('主导航','Main navigation')}">
       ${offline ? `<a class="brand" href="#main"><img class="mark" width="32" height="32" src="data:image/svg+xml;base64,${offline.icon}" alt="Second Mind" aria-hidden="true"><strong>Second Mind</strong></a>
-      <a class="offline-help" href="#trial-more">${t('离线版 · 使用说明','Offline · Help')}</a>` : `<a class="brand" href="${home}"><img class="mark" width="32" height="32" src="${base}favicon.svg" alt="Second Mind" aria-hidden="true"><strong>Second Mind</strong></a>
+      <a class="offline-help" href="#trial-more">${t('离线版 · 使用说明','Offline · Help')}</a>` : `<a class="brand" href="${home}"><img class="mark" width="32" height="32" src="${base}second-mind-book-180.png" alt="Second Mind" aria-hidden="true"><strong>Second Mind</strong></a>
       <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-links">${t('菜单','Menu')} ☰</button>
       <div class="nav-links" id="nav-links">
         <a href="${home}">${t('首页','Home')}</a>

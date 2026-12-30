@@ -1,4 +1,4 @@
-import { allReleases } from './download-page.mjs';
+import { allReleases, desktopVersion } from './download-page.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -520,6 +520,23 @@ async function main() {
   }
   validatePrivacy(new Map([...sourceFiles, ...htmlByPath]));
   const releases = JSON.parse(sourceFiles.get('releases.json'));
+  const withTemplates = new Map(htmlByPath);
+  withTemplates.set('templates/index.html', await readFile(path.join(SITE_OUTPUT, 'templates/index.html'), 'utf8'));
+  // The original letter mark was cached under /favicon.svg. Keep new URLs
+  // shared across every landing page and check the real raster sizes.
+  for (const size of [16, 32, 180]) {
+    const filename = 'second-mind-book-' + size + '.png';
+    const icon = await readFile(path.join(SITE_OUTPUT, filename));
+    if (icon.length < 24 || icon.subarray(1, 4).toString() !== 'PNG' ||
+        icon.readUInt32BE(16) !== size || icon.readUInt32BE(20) !== size) fail(filename + ': invalid PNG size');
+    const rel = size === 180 ? 'apple-touch-icon' : 'icon';
+    for (const [relative, html] of withTemplates) {
+      const linked = linkTagsByRel(html, rel).some(tag =>
+        attribute(tag, 'href') === SITE_BASE + filename && attribute(tag, 'sizes') === size + 'x' + size);
+      if (!linked) fail(relative + ': missing ' + filename);
+    }
+  }
+
   const externalReferences = new Set();
 
   for (const [htmlRelative, html] of htmlByPath) {
@@ -547,8 +564,9 @@ async function main() {
           if (!html.includes(value)) fail(htmlRelative + ': missing ' + value);
         }
       }
-      if (!html.includes('xattr -dr com.apple.quarantine') || !html.includes('SHA256SUMS.txt')) fail(htmlRelative + ': missing installation instructions');
+      if (!html.includes('Second Mind.app') || html.includes('Second Mind Pi.app') || html.includes('xattr -dr') || !html.includes('SHA256SUMS.txt')) fail(htmlRelative + ': missing installation instructions');
     } else {
+      if (!html.includes(desktopVersion(releases))) fail(htmlRelative + ': missing stable desktop version');
       validateClaims(html, htmlRelative, locale);
       const language = locale === 'en' ? 'en' : 'zh';
       // The mobile walkthrough and every short must have a poster, file
@@ -603,6 +621,7 @@ async function main() {
       ...tags(html, 'track').map((tag) => ['captions', attribute(tag, 'src')]),
       ...tags(html, 'source').map((tag) => ['media source', attribute(tag, 'src')]),
       ...linkTagsByRel(html, 'icon').map((tag) => ['icon', attribute(tag, 'href')]),
+      ...linkTagsByRel(html, 'apple-touch-icon').map((tag) => ['icon', attribute(tag, 'href')]),
       ...linkTagsByRel(html, 'stylesheet').map((tag) => ['stylesheet', attribute(tag, 'href')]),
     ];
     for (const [kind, reference] of activeResources) {

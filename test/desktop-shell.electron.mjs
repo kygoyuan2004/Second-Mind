@@ -67,6 +67,8 @@ test('Electron shell runs the real local backend, isolates remote connections, a
   await expect(page.locator('#vault-empty strong')).toContainText('第一个字');
   await expect(page.locator('#vault-empty')).toContainText('连接模型后可以自己问');
   await expect(page.locator('#create-demo-button')).toBeInViewport();
+  const release = JSON.parse(await fs.readFile(path.join(appRoot, 'package.json'), 'utf8'));
+  await expect(page.locator('#version')).toHaveText(`Second Mind ${release.version} · Claude SDK`);
   await page.screenshot({ path: path.join(build, 'desktop-first-run.png') });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -113,6 +115,35 @@ test('Electron shell runs the real local backend, isolates remote connections, a
   await localPage.waitForLoadState('domcontentloaded');
   const session = await localPage.evaluate(async () => (await fetch('/api/session')).json());
   assert.equal(session.authenticated, true);
+  // Verify the actual workspace served by this installation, including old bookmarks.
+  // A working login alone did not catch releases shipping the previous UI.
+  await expect(localPage.locator('.knowledge-heading h1')).toHaveText('Second Mind');
+  await expect(localPage.locator('.knowledge-heading .sm-seal')).toBeVisible();
+  await expect(localPage.locator('#sm-theme')).toBeVisible();
+  await expect(localPage.locator('#knowledge-new-conversation')).toBeVisible();
+  await expect(localPage.locator('#knowledge-prompt')).toBeInViewport({ ratio: 0.9 });
+  await expect(localPage.locator('#knowledge-send')).toBeInViewport();
+  await expect(localPage.locator('#knowledge-review-open')).toBeVisible();
+  const assets = ['knowledge.html', 'workspace.css', 'workspace.js', 'workspace-mark.svg', 'knowledge-writing.js', 'device-panel.js'];
+  const servedWorkspace = await localPage.evaluate(async (names) => {
+    const result = {};
+    for (const name of [...names, '', 'index.html']) {
+      const response = await fetch('/' + name, { cache: 'no-store' });
+      if (!response.ok) throw new Error('Missing workspace asset ' + name + ': ' + response.status);
+      result[name] = await response.text();
+    }
+    const mark = document.querySelector('.knowledge-heading .sm-seal');
+    await mark.decode();
+    if (!mark.naturalWidth || !getComputedStyle(document.documentElement).getPropertyValue('--rail').trim()) {
+      throw new Error('Workspace icon or stylesheet did not render');
+    }
+    return result;
+  }, assets);
+  for (const [entry, body] of Object.entries(servedWorkspace)) {
+    const source = !entry || entry === 'index.html' ? 'knowledge.html' : entry;
+    const expected = await fs.readFile(path.join(appRoot, 'public', source), 'utf8');
+    assert.ok(body === expected, 'Desktop served stale workspace contents at /' + entry);
+  }
   assert.equal(await localPage.evaluate(() => typeof window.secondMindDesktop), 'undefined');
   assert.equal(await localPage.evaluate(() => document.cookie.includes('vaultmind_session')), false);
   await localPage.evaluate(async () => { await Promise.all(document.getAnimations().filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished.catch(() => {}))); });

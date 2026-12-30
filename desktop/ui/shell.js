@@ -74,7 +74,7 @@ function render(state) {
   if (prefs.connections.length && listsFingerprint == null) document.querySelector('.server-details').open = true;
   byId('vault-empty').hidden = prefs.vaults.length > 0;
   byId('choose-vault-button').textContent = prefs.vaults.length ? '添加知识库文件夹' : '选择知识库文件夹';
-  byId('version').textContent = `Second Mind ${state.version}`;
+  byId('version').textContent = `Second Mind ${state.version} · Claude SDK`;
   drawLists(prefs);
   for (const element of document.querySelectorAll('button')) element.disabled = Boolean(state.operation);
   byId('use-local-button').disabled ||= prefs.vaults.length === 0;

@@ -253,7 +253,7 @@ function welcomeMarkup() {
   }
   return `<h2>${heading}</h2>
     <p>${hasModel() ? 'AI 会在选中的知识库里查找资料。点开引文，核对原话或把它摘录到回顾。'
-      : `输入关键词即可搜索。点开结果，摘录原句，导出 Markdown 回顾。想让 AI 回答？<a href="${settings}">连接模型</a>`}</p>
+      : `搜索笔记，摘录原文，导出 Markdown 回顾。想让 AI 回答？<a href="${settings}">连接模型</a>`}</p>
     ${hasModel() ? `<div class="knowledge-suggestions">
       <button type="button" data-prompt="从最近的学习笔记里挑一个概念，用自己的话解释，再举一个笔记里的例子。找不到例子时请直接说明。">复习最近学过的概念</button>
       <button type="button" data-prompt="请根据本周的笔记回顾我的进展，区分已完成、进行中和仅计划。也说说哪些材料还没读完。">回顾本周进展</button>

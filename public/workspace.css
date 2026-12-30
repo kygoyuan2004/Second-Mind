@@ -389,7 +389,7 @@ select, button, summary { cursor: pointer; }
   margin: 12px 0 0; color: var(--quiet); font: 400 15px/1.8 var(--ui);
   text-wrap: pretty;
 }
-.knowledge-welcome > p a { color: var(--pen); display: inline; padding: 0; text-decoration: underline; text-underline-offset: .2em; }
+.knowledge-welcome > p a { white-space: nowrap; color: var(--pen); display: inline; padding: 0; text-decoration: underline; text-underline-offset: .2em; }
 .knowledge-welcome .knowledge-process-note { color: var(--quiet); font-size: 12px; margin-top: 15px; }
 .knowledge-welcome::before {
   content: ""; float: right; width: clamp(150px,21cqw,212px);

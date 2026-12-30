@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'release/desktop-web-parity']
+    branches: [main, 'release/desktop-web-parity', 'release/desktop-v*']
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -368,11 +368,11 @@ jobs:
     uses: ./.github/workflows/container.yml
 
   windows-desktop:
-    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release/desktop-web-parity'
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release/desktop-web-parity' || startsWith(github.ref, 'refs/heads/release/desktop-v')
     uses: ./.github/workflows/windows-build.yml
 
   linux-desktop:
-    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release/desktop-web-parity'
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/release/desktop-web-parity' || startsWith(github.ref, 'refs/heads/release/desktop-v')
     uses: ./.github/workflows/linux-desktop.yml
 
   release-installers:

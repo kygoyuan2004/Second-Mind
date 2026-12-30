@@ -43,6 +43,11 @@ jobs:
           foreach ($file in @('Second Mind.exe', 'resources/runtime/node/node.exe', 'resources/backend/node_modules/@anthropic-ai/claude-agent-sdk/package.json')) {
             if (!(Test-Path (Join-Path $installed $file))) { throw "Installed artifact missing: $file" }
           }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $actual = (Get-Item (Join-Path $installed 'Second Mind.exe')).VersionInfo
+          if ($actual.ProductVersion -notmatch ('^' + [regex]::Escape($version) + '(?:\.0)?$')) {
+            throw "Installed executable version $($actual.ProductVersion) differs from $version"
+          }
           "CI_INSTALL_ROOT=$installed" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "CI_ACCEPTANCE_ROOT=$acceptance" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           @{

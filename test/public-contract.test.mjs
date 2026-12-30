@@ -6,7 +6,7 @@ async function missing(url) {
   try { await access(url); return false; } catch { return true; }
 }
 
-test('the public knowledge page keeps the original Second Mind UI contract', async () => {
+test('the workspace keeps the published controls, mark and current stylesheet', async () => {
   const html = await readFile(new URL('../public/knowledge.html', import.meta.url), 'utf8');
 
   for (const id of [
@@ -24,7 +24,12 @@ test('the public knowledge page keeps the original Second Mind UI contract', asy
   assert.match(html, /\/agent-render\.js\?v=2/);
   assert.match(html, /\/knowledge-review\.css\?v=4/);
   assert.match(html, /\/knowledge\.js\?v=20261228-writing/);
-  assert.match(html, /href="\/workspace\.css\?v=3"/);
+  assert.match(html, /href="\/workspace\.css\?v=4"/);
+  assert.match(html, /class="sm-seal"[^>]*src="\.\/workspace-mark\.svg"/);
+  assert.match(html, /<h1>Second Mind<\/h1>/);
+  const index = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(index, /http-equiv="refresh" content="0;url=\.\/knowledge\.html"/);
+  assert.doesNotMatch(index, /knowledge-aurora|Second Mind Pi/);
   assert.match(html, /id="sm-citations"/);
   assert.match(html, /aria-keyshortcuts="Control\+Enter Meta\+Enter"/);
   assert.doesNotMatch(html, /\/drive\.html|Yuan Drive/);

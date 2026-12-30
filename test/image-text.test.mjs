@@ -434,3 +434,187 @@ test('a title-only question checks for a second nearby match during backfill and
   await ask([hit]);
   assert.equal(calls.length, 1);
 });
+
+test('image clues return uncited locations first and require the agent to reopen a matching note', { timeout: 60_000 }, async t => {
+  const toolName = 'mcp__knowledge__ReadNoteImages';
+  const requests = [];
+  const { call, manager } = await sdkApplication(t, {
+    prepareProject: async p => {
+      await put(p.vaultPath, relative, '# 课堂练习\n![[示意 图.png]]\n\n![[第二张.png]]');
+      await put(p.vaultPath, image, png);
+      await put(p.vaultPath, '第二张.png', Buffer.concat([png, Buffer.from([1])]));
+    },
+    fetch: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const data = JSON.stringify(body.messages);
+      requests.push({ data, tools: body.tools?.map(tool => tool.name) });
+      if (requests.length === 1) return messageResponse({ type: 'tool_use', id: 'find_slide', name: toolName,
+        input: { query: '玻璃折射时光谱的变化', clues: ['紫光', '黄光'] } }, 'tool_use');
+      if (requests.length === 2) return messageResponse({ type: 'tool_use', id: 'slide_read', name: toolName,
+        input: { path: relative, line: 2 } }, 'tool_use');
+      const ids = [...new Set(data.match(/〔依据：[a-f0-9]{16}〕/gu))];
+      return messageResponse({ type: 'text', text: '课件一和二。' + ids.join('') }, 'end_turn');
+    },
+  });
+  const index = manager.store.imageText;
+  index.recognizer = () => ({ async read(bytes) { return bytes.length === png.length ? '紫光向左偏折' : '黄光较弱'; }, async close() {} });
+  await index.refresh();
+  const status = await manager.publicStatus('admin');
+  const reply = await call('/api/knowledge/tasks', { method: 'POST', body: JSON.stringify({
+    kind: 'qa', prompt: '有哪些课件图片说到了玻璃折射时光谱的变化？', model: status.models[0].id, effort: 'low',
+  }) });
+  const task = manager.tasks.get((await reply.json()).taskId);
+  await waitFor(() => ['completed', 'failed'].includes(task.status));
+  assert.equal(task.status, 'completed');
+  assert(requests[0].tools.includes(toolName));
+  assert.doesNotMatch(requests[0].data, /紫光向左偏折|黄光较弱/);
+  assert.match(requests[1].data, /image-clues/);
+  assert.match(requests[1].data, /紫光向左偏折/);
+  assert.doesNotMatch(requests[1].data, /示意 图\.png|第二张\.png|〔依据：[a-f0-9]{16}〕/u);
+  assert.match(requests.at(-1).data, /紫光向左偏折/);
+  assert.match(requests.at(-1).data, /黄光较弱/);
+  assert(requests.every(row => !row.data.includes('iVBORw0KGgo')));
+  const citations = [...task.assistantText.matchAll(/〔依据：([a-f0-9]{16})〕/gu)].map(m => task.evidence.get(m[1]));
+  assert.deepEqual(citations.filter(c => c?.basis === 'ocr').map(c => c.line), [2, 4]);
+});
+
+test('optional image clues only return verified current locations, dedupe copies and never change exact search', async t => {
+  const project = await temporaryProject('image-clues-');
+  const { vaultPath: root, dataDir } = project;
+  const policy = await new VaultPathPolicy(root, ['私密']).initialize();
+  const calls = [];
+  const index = new ImageTextIndex({ policy, dataDir, recognizer: fake('折 射率 和棱镜 分光实 验', calls) });
+  t.after(async () => { await index.close(); await project.cleanup(); });
+  await index.initialize();
+  const note = await put(root, relative, '# 课堂记录\n![[插图.png]]\n![[副本.png]]');
+  await put(root, '插图.png', png);
+  await put(root, '副本.png', png);
+  await put(root, '私密/其它.md', '![[插图.png]]');
+  await index.refresh();
+  const question = '棱镜会产生什么颜色的光带？';
+  assert.deepEqual(await index.search(question), []);
+  assert.deepEqual(await index.search(question, { fuzzy: true }), []);
+  const matches = await index.clues(question);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].path, relative);
+  assert.equal(matches[0].passages[0].basis, 'ocr');
+  assert(matches[0].matchedTerms.includes('棱镜'));
+  assert.equal((await index.clues('光带', { alternatives: ['折射率'] })).length, 1);
+  assert.equal(calls.length, 1);
+  for (const q of ['不存在的词', '一', '？！', '什么']) assert.deepEqual(await index.clues(q), []);
+  await assert.rejects(index.clues('问题', { alternatives: Array(9).fill('候选') }));
+  await assert.rejects(index.clues('长'.repeat(201)));
+  await assert.rejects(index.clues('查询', { signal: AbortSignal.abort() }), { name: 'AbortError' });
+  await fs.writeFile(note, '# 只剩下标题');
+  assert.deepEqual(await index.clues(question), []);
+  await index.setEnabled(false);
+  assert.deepEqual(await index.clues('棱镜'), []);
+});
+
+test('image clue search is independent of AI and cannot revive a disabled index', async t => {
+  let sent = 0;
+  const f = await sdkApplication(t, {
+    prepareProject: async p => {
+      await put(p.vaultPath, '课件.md', '# 课堂\n![[原图.png]]');
+      await put(p.vaultPath, '原图.png', png);
+    },
+    fetch: async () => { sent++; throw new Error('unexpected network request'); },
+  });
+  const index = f.manager.store.imageText;
+  index.recognizer = fake();
+  await index.refresh();
+  const look = q => f.call('/api/knowledge/search?' + new URLSearchParams({ q, mode: 'image-clues' }));
+  const result = await (await look('能否找一下棱镜示意图？')).json();
+  assert.equal(result.route, 'image-clues');
+  assert.equal(result.results[0].passages[0].line, 2);
+  assert.equal(result.diagnostics.embeddingUsed, false);
+  for (const arg of ['', 'a'.repeat(201)]) assert.equal((await look(arg)).status, 400);
+  await index.setEnabled(false);
+  assert.equal((await look('棱镜')).status, 409);
+  assert.equal(sent, 0);
+});
+
+test('a coalesced paste only opens the changed note and attachment, and duplicate names invalidate old shortcuts', async t => {
+  const project = await temporaryProject('incremental-images-');
+  const { vaultPath: root, dataDir } = project;
+  const policy = await new VaultPathPolicy(root, ['私密']).initialize();
+  const calls = [], opened = [];
+  const existing = policy.existingFile.bind(policy), walk = policy.walk.bind(policy);
+  let walks = 0;
+  policy.existingFile = async (name, opts) => { opened.push(name); return existing(name, opts); };
+  policy.walk = async function* (sub) { if (!sub) walks++; yield* walk(sub); };
+  const index = new ImageTextIndex({ policy, dataDir, recognizer: fake('光学课件', calls) });
+  t.after(async () => { await index.close(); await project.cleanup(); });
+  await index.initialize();
+  await put(root, '已读/原先.md', '![[笔记配图.png]]');
+  await put(root, '图片/笔记配图.png', png);
+  await put(root, '普通.md', '# 历史记录');
+  await index.refresh();
+  assert.equal(walks, 1);
+  opened.length = 0;
+  await put(root, image, Buffer.concat([png, Buffer.of(2)]));
+  await put(root, relative, '# 新的课件\n![[示意 图.png]]');
+  for (let i = 0; i < 5; i++) {
+    index.changed(image, 'rename');
+    index.changed(relative, 'change');
+  }
+  await index.refresh({ observed: true });
+  assert.equal(walks, 1);
+  assert.deepEqual(new Set(opened), new Set([relative, image]));
+  assert.equal(calls.length, 2);
+  assert.equal((await index.search('光学')).length, 2);
+  await put(root, '其他/示意 图.png', png);
+  index.changed('其他/示意 图.png', 'rename');
+  await index.refresh({ observed: true });
+  assert.equal(index.status().unresolved, 1);
+  assert.deepEqual((await index.search('光学')).map(row => row.path), ['已读/原先.md']);
+  await fs.unlink(path.join(root, '其他/示意 图.png'));
+  index.changed('其他/示意 图.png', 'rename');
+  await index.refresh({ observed: true });
+  assert.equal(index.status().unresolved, 0);
+  assert.equal((await index.search('光学')).length, 2);
+  assert.equal(walks, 2);
+  // Notification missing for an attachment created in a new directory.
+  await put(root, '新文件夹/课后.png', png);
+  await put(root, relative, '![[课后.png]]');
+  index.changed(relative, 'change');
+  await index.refresh({ observed: true });
+  assert.equal(walks, 3);
+  assert.equal(index.entries.has('新文件夹/课后.png'), true);
+  assert.equal(index.entries.has(image), false);
+  assert.equal(index.status().unresolved, 0);
+  assert.equal(calls.length, 3);
+});
+
+test('alternate phrasing requires two independent clues and a fresh read before automatic inclusion', async t => {
+  const project = await temporaryProject('image-phrase-');
+  const { vaultPath: root, dataDir } = project;
+  const policy = await new VaultPathPolicy(root, []).initialize();
+  const index = new ImageTextIndex({ policy, dataDir, recognizer: fake('棱镜演示 光线偏折 课堂实验') });
+  t.after(async () => { await index.close(); await project.cleanup(); });
+  await index.initialize();
+  await put(root, image, png);
+  await put(root, relative, '# 演示\n![[示意 图.png]]');
+  await index.refresh();
+  const ask = async (prompt, values) => {
+    const task = { kind: 'qa', candidates: [], prompt, abortController: new AbortController(), ...values };
+    await supplementImages({ imageText: index }, task);
+    return task;
+  };
+  const query = '课堂上那次用棱镜研究彩色光带的活动讲了啥？';
+  assert.deepEqual(await index.search(query, { fuzzy: true }), []);
+  const matched = await ask(query);
+  assert.equal(matched.partialImageMatch, true);
+  assert.equal(matched.checkedImages[0].line, 2);
+  assert.equal(matched.checkedImages[0].basis, 'ocr');
+  assert.equal((await ask('棱镜的售价是多少？')).checkedImages, undefined);
+  assert.equal((await ask('光线偏离的采购单')).checkedImages, undefined);
+  for (const override of [{ kind: 'diary' }, { learningReview: true }, { retrieval: { exhaustive: true } },
+    { attachments: [{ kind: 'image' }] }]) assert.equal((await ask(query, override)).checkedImages, undefined);
+  const original = index.readNoteImages.bind(index);
+  index.readNoteImages = async (args, signal) => {
+    await put(root, relative, '# 只有标题');
+    return original(args, signal);
+  };
+  assert.equal((await ask(query)).checkedImages, undefined);
+});

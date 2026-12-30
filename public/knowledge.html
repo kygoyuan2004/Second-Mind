@@ -334,6 +334,10 @@
             <input autocomplete="off" spellcheck="false" aria-label="在当前知识库搜索关键词" id="knowledge-search-input" maxlength="200" placeholder="输入标题、概念或关键词">
             <button class="kb-action--icon" type="submit" aria-label="搜索">⌕</button>
           </form>
+          <div id="image-clue-actions" hidden>
+            <span>还记得图上的哪些词？</span>
+            <button type="button" id="image-clue-search">按线索找图</button>
+          </div>
           <div aria-live="polite" id="knowledge-search-results" class="knowledge-search-results">
             <p>输入关键词搜索当前知识库，不调用模型。</p>
           </div>

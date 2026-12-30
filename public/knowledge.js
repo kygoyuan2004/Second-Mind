@@ -1626,11 +1626,12 @@ function renderSearchCard(result, mode) {
     appendHighlightedText(snippet, result.snippet, terms);
     button.append(snippet);
   }
-  const passage = mode === 'keyword' ? result.passages?.[0] : undefined;
+  const passage = mode === 'keyword' || mode === 'image-clues' ? result.passages?.[0] : undefined;
   if (passage?.basis === 'ocr') {
     const badge = document.createElement('small');
     badge.className = 'image-text-label';
     badge.textContent = '图片文字 · 第 ' + passage.line + ' 行 · 查看原图';
+    if (mode === 'image-clues' && terms?.length) badge.textContent += '　匹配「' + terms.slice(0, 3).join('」「') + '」';
     button.prepend(badge);
   }
   button.addEventListener('click', () => openSource(result.path, passage ? '' : result.heading || '', passage, button));
@@ -1685,7 +1686,8 @@ async function runSearch(mode = 'keyword', requestedQuery = '') {
   const controller = new AbortController();
   state.searchController = controller;
   elements.searchResults.replaceChildren(searchMessage(
-    mode === 'semantic' ? '正在查找语义相近的文件……' : '正在严格匹配关键词……',
+    mode === 'image-clues' ? '正在本机按关键词查找图片……'
+      : mode === 'semantic' ? '正在查找语义相近的文件……' : '正在严格匹配关键词……',
     'knowledge-search-status',
   ));
   if (elements.clearSearch) elements.clearSearch.disabled = false;
@@ -1720,12 +1722,18 @@ async function runSearch(mode = 'keyword', requestedQuery = '') {
       // Even a successful first hit can be partial. A second slide may still
       // be in the OCR queue when a match for the first slide is displayed.
       if (payload.imagesPending && elements.findDialog.open) {
-        waitingForImages = { query, requestId };
+        waitingForImages = { query, requestId, mode };
         void reportImages();
         if (results.length) elements.searchResults.append(searchMessage(
           '仍在识别图片，完成后会自动更新这次搜索。', 'knowledge-search-status'));
       }
-      if (!results.length) {
+      if (mode === 'image-clues') {
+        const message = results.length
+          ? '按部分词语找到 ' + results.length + ' 张候选图，点开原图核对。按回车可重新搜原文。'
+          : payload.imagesPending ? '正在识别图片，完成后会自动更新。'
+            : '暂时没有图片匹配。可改用图中的名称、数字或两个以上连续的字。';
+        elements.searchResults.append(searchMessage(message, 'image-clue-info'));
+      } else if (!results.length) {
         renderSemanticSearchAction(query, payload.imagesPending);
         return;
       }
@@ -1759,6 +1767,7 @@ async function reportImages(action) {
       method: 'POST', body: JSON.stringify({ action }),
     } : {});
     if (!elements.findDialog.open || context !== knowledgeBaseId || id !== ocrRequest) return;
+    document.querySelector('#image-clue-actions').hidden = !status.enabled;
     const missing = status.failed + status.empty + status.unresolved + status.unreadable;
     ocrStatus.textContent = '图片文字 · ' + (!status.enabled ? '已关闭'
       : status.running ? '正在识别 ' + status.processed + ' / ' + status.total
@@ -1778,10 +1787,10 @@ async function reportImages(action) {
     if (status.running) ocrTimer = setTimeout(() => reportImages(), 1400);
     else if (action === 'disable' || (waitingForImages && !status.enabled)) clearSearchResults();
     else if (waitingForImages) {
-      const { query, requestId } = waitingForImages;
+      const { query, requestId, mode } = waitingForImages;
       waitingForImages = undefined;
       if (status.enabled && state.searchRequestId === requestId && elements.searchInput.value.trim() === query) {
-        void runSearch('keyword', query);
+        void runSearch(mode, query);
       }
     }
   } catch {
@@ -1790,12 +1799,22 @@ async function reportImages(action) {
     ocrRefresh.disabled = ocrToggle.disabled = false;
   }
 }
+document.querySelector('#image-clue-search').addEventListener('click', () => {
+  if (!elements.searchInput.value.trim()) {
+    clearSearchResults();
+    elements.searchResults.replaceChildren(searchMessage('先输入几个线索，例如图上的名称或数字。', 'image-clue-info'));
+    elements.searchInput.focus();
+    return;
+  }
+  void runSearch('image-clues');
+});
 ocrRefresh.addEventListener('click', () => reportImages('refresh'));
 ocrToggle.addEventListener('click', () => reportImages(ocrToggle.dataset.action));
 elements.findDialog.addEventListener('close', () => {
   ocrRequest++;
   clearTimeout(ocrTimer);
   ocrPanel.open = false;
+  document.querySelector('#image-clue-actions').hidden = true;
   abortSearch();
 });
 function showSearch(query) {
@@ -1820,7 +1839,8 @@ function showRelatedImages(answer, pictures) {
   const links = document.createElement('div');
   links.className = 'related-note-images';
   const title = document.createElement('span');
-  title.textContent = '本机找到的相关配图';
+  title.textContent = pictures.some(picture => picture?.partialMatch)
+    ? '仅匹配部分词语，可打开原图核对' : '本机找到的相关配图';
   links.append(title);
   for (const picture of pictures) {
     if (!picture?.path || !picture.imageHash || !Number.isSafeInteger(picture.line)) continue;

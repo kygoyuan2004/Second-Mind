@@ -46,6 +46,7 @@ function pairedWorkspace({ el, editor, command, notice, updateInput, errors, cho
   let tool = 'qa', allowed = false, media = {}, ai = false, hasModels = false, seen, current;
   let filmFile, objectURL, activeCatalog, transfer, recording, clock, generation = 0;
   let waiting = false, isWorking = false, ready = false;
+  let loadingCatalog, catalogTimer;
   const writing = () => tool !== 'qa';
   const video = () => tool === 'video';
   const withTemplate = () => tool === 'diary' || tool === 'scratch';
@@ -92,7 +93,8 @@ function pairedWorkspace({ el, editor, command, notice, updateInput, errors, cho
   function close() {
     generation++;
     if (transfer) transfer.cancel = true;
-    transfer = current = seen = activeCatalog = null;
+    clearTimeout(catalogTimer);
+    transfer = current = seen = activeCatalog = loadingCatalog = null;
     waiting = isWorking = ready = ai = allowed = false;
     stopMic(true);
     releaseVideo();
@@ -180,11 +182,24 @@ function pairedWorkspace({ el, editor, command, notice, updateInput, errors, cho
   }
   async function loadCatalog() {
     if (!allowed || !withTemplate()) return;
-    if (waiting) { setTimeout(loadCatalog, 120); return; }
+    const date = el('day').value;
+    clearTimeout(catalogTimer);
+    // Repeated date events must not disable the preview button again after
+    // the corresponding template picker has already become usable.
+    if (loadingCatalog?.kind === tool && loadingCatalog.date === date) return;
+    if (waiting) { catalogTimer = setTimeout(loadCatalog, 120); return; }
     ready = false;
     el('outline').textContent = '正在读取主机模板…';
-    const loaded = await command('templates', { kind: tool, date: el('day').value });
-    if (!loaded && !ready) el('outline').textContent = '请检查日期，或点右侧刷新模板。';
+    const request = { kind: tool, date };
+    loadingCatalog = request;
+    try {
+      const loaded = await command('templates', request);
+      if (loadingCatalog === request && !loaded && !ready) {
+        el('outline').textContent = '请检查日期，或点右侧刷新模板。';
+      }
+    } finally {
+      if (loadingCatalog === request) loadingCatalog = null;
+    }
   }
   function catalog(data) {
     if (!allowed || tool !== data.kind || (data.date && data.date !== el('day').value)) return;

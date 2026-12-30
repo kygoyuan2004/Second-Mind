@@ -427,3 +427,33 @@ test('keyword search adds the second picture when background OCR finishes after 
     finish.resolve();
   }
 });
+
+test('a reader can try local image clues, inspect an original and return to literal search', { timeout: 30_000 }, async t => {
+  const f = await sdkApplication(t, {
+    config: { llm: { provider: 'disabled' } },
+    prepareProject: async p => {
+      await fs.writeFile(path.join(p.vaultPath, '讲义.md'), '# 复习笔记\n![[一张课件.png]]');
+      const slide = await fs.readFile(new URL('./fixtures/ocr-slide.png', import.meta.url));
+      await fs.writeFile(path.join(p.vaultPath, '一张课件.png'), slide);
+    },
+    fetch: async () => { throw Error('unexpected model'); },
+  });
+  const page = await openBrowser(t, f);
+  if (!page) return;
+  await f.manager.store.imageText.refresh();
+  const question = '我的课堂记录里哪里提到了建立索引？';
+  await page.fill('#knowledge-prompt', question);
+  await page.click('#knowledge-send');
+  await page.locator('.knowledge-search-empty').waitFor();
+  await page.click('#image-clue-search');
+  const clue = page.locator('[data-search-mode="image-clues"]');
+  await clue.waitFor();
+  assert.match(await clue.textContent(), /第 2 行/u);
+  assert.match(await page.locator('.image-clue-info').textContent(), /候选图/u);
+  await page.locator('#knowledge-search-input').press('Enter');
+  await page.locator('.knowledge-search-empty').waitFor();
+  assert.equal(await clue.count(), 0);
+  await page.click('#image-clue-search');
+  await clue.click();
+  await page.waitForFunction(() => document.querySelector('.image-proof img')?.naturalWidth > 0);
+});

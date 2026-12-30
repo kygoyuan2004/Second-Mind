@@ -138,6 +138,60 @@ function excerpt(text, at) {
   return text.slice(Math.max(0, start - 70), start + 520).trim();
 }
 
+// Optional, local-only candidate ranking. Exact search remains literal. Never
+// use a shared word or a model's proposed synonym as a verified citation.
+const clueSegmenter = new Intl.Segmenter('zh', { granularity: 'word' });
+const genericClue = /^(?:什么|哪个|那个|如何|怎么|可以|一下|没有|是否|不是|需要|帮我|在哪|我想|图片|截图|找到|哪里|这个|那张|请问|the|what|how|this|that|for|from|with|image|find|where|when|and|are|was|you|can)$/u;
+
+function clueTerms(query, alternatives) {
+  const terms = new Map();
+  for (const text of [query, ...alternatives]) {
+    const words = new Set();
+    const pairs = new Set();
+    for (const { segment, isWordLike } of clueSegmenter.segment(text)) {
+      if (!isWordLike) continue;
+      const word = normalize(segment);
+      if ([...word].length >= 2 && !genericClue.test(word)) words.add(word);
+    }
+    // The segmenter can split specialised names in unexpected places.
+    // Only form pairs inside a continuous run, never across a word boundary
+    // in a Latin name, and keep complete numbers as independent clues.
+    for (const run of text.match(/[\p{Script=Han}]{2,}/gu) || []) {
+      const chars = Array.from(normalize(run));
+      for (let i = 1; i < chars.length; i++) {
+        const pair = chars[i - 1] + chars[i];
+        if (!genericClue.test(pair)) pairs.add(pair);
+      }
+    }
+    for (const word of [...words, ...pairs]) {
+      if (!terms.has(word)) terms.set(word, { word, weight: 1, frequency: 0 });
+      if (words.has(word)) {
+        terms.get(word).whole = true;
+        terms.get(word).weight = 1.25;
+      }
+      if (terms.size >= 80) return [...terms.values()];
+    }
+  }
+  return [...terms.values()];
+}
+
+// Do not promote a candidate on a single shared word, or count overlapping
+// pairs twice. A fragment inside a longer word needs a second, nearby anchor
+// in both strings. These are retrieval hints, not a claim of semantic identity.
+function phraseMatch(query, sample, terms) {
+  const gap = (text, a, b) => {
+    const x = text.indexOf(a), y = text.indexOf(b);
+    if (x < 0 || y < 0) return Infinity;
+    const apart = x < y ? y - x - a.length : x - y - b.length;
+    return apart < 0 ? Infinity : apart;
+  };
+  return terms.some(a => a.whole && terms.some(b => {
+    if (a.word.includes(b.word) || b.word.includes(a.word)) return false;
+    const window = b.whole ? 22 : 4;
+    return gap(query, a.word, b.word) <= window && gap(sample, a.word, b.word) <= window;
+  }));
+}
+
 function stats() {
   return { total: 0, processed: 0, recognized: 0, cached: 0, empty: 0, failed: 0, unresolved: 0, unreadable: 0 };
 }
@@ -189,7 +243,7 @@ export class ImageTextIndex {
       if (!extension.test(name) && !/\.md$/iu.test(name)
           && (event !== 'rename' || path.posix.extname(name))) return;
     }
-    if (this.changes.size > 64 || !name || !/\.md$/iu.test(name)) {
+    if (this.changes.size > 64 || !name || (!extension.test(name) && !/\.md$/iu.test(name))) {
       this.changes.clear();
       this.changes.add('*');
     } else if (!this.changes.has('*')) this.changes.add(name);
@@ -209,7 +263,7 @@ export class ImageTextIndex {
     if (!this.lastScan || changes.has('*')) return true;
     for (const file of changes) {
       signal.throwIfAborted();
-      if (this.notes.get(file)?.embeds.length) return true;
+      if (extension.test(file) || this.notes.get(file)?.embeds.length) return true;
       try {
         const { bytes, info } = await read(this.policy, file, maxNote);
         if (imageEmbeds(bytes.toString('utf8')).length) return true;
@@ -235,6 +289,7 @@ export class ImageTextIndex {
       await Promise.allSettled([this.active, ...this.reading]);
       this.entries.clear();
       this.notes.clear();
+      this.catalog = undefined;
       this.counts = stats();
       this.lastScan = 0;
       await fs.mkdir(path.dirname(this.optOut), { recursive: true, mode: 0o700 });
@@ -256,6 +311,7 @@ export class ImageTextIndex {
     await Promise.allSettled([this.active, ...this.reading]);
     this.entries.clear();
     this.notes.clear();
+    this.catalog = undefined;
   }
 
   refresh({ observed = false } = {}) {
@@ -270,8 +326,11 @@ export class ImageTextIndex {
       this.changes = new Set();
       this.active = (async () => {
         if (observed && !await this.needsScan(changes, signal)) return;
+        const recent = this.catalog && Date.now() - this.catalog.at < 60_000;
+        const incremental = observed && changes.size && !changes.has('*') && recent &&
+          !this.problem && !this.counts.unreadable;
         this.problem = false;
-        try { await this.scan(signal); }
+        try { await this.scan(signal, incremental ? changes : null); }
         finally { this.lastScan = Date.now(); }
       })().catch(() => { if (!signal.aborted) this.problem = true; }).finally(() => {
         this.active = null;
@@ -325,24 +384,41 @@ export class ImageTextIndex {
     return { stamp: stamp(info), hash, text, type, words: normalize(text) };
   }
 
-  async scan(signal) {
-    const paths = [], notes = [];
+  async scan(signal, changes = null) {
+    const paths = new Set(), notes = new Set();
     const refs = new Map();
     const snapshot = stats();
     this.counts = snapshot;
-    for await (const name of this.policy.walk()) {
-      signal.throwIfAborted();
-      if (extension.test(name)) paths.push(name);
-      else if (/\.md$/iu.test(name)) notes.push(name);
+    if (changes) {
+      // A paste usually notifies both the image and the Markdown note. Only
+      // re-open those files. Rebind all short links in memory since a new
+      // filename can make a formerly unique Obsidian link ambiguous.
+      for (const name of this.catalog.paths) paths.add(name);
+      for (const name of this.notes.keys()) notes.add(name);
+      for (const file of changes) {
+        signal.throwIfAborted();
+        try { await this.policy.existingFile(file); }
+        catch { return this.scan(signal); } // Deletion, rename, or inaccessible parent.
+        if (extension.test(file)) paths.add(file);
+        else notes.add(file);
+      }
+    } else {
+      for await (const name of this.policy.walk()) {
+        signal.throwIfAborted();
+        if (extension.test(name)) paths.add(name);
+        else if (/\.md$/iu.test(name)) notes.add(name);
+      }
     }
     const resolve = lookup(paths);
     const nextNotes = new Map();
     for (const name of notes) {
       signal.throwIfAborted();
       try {
-        const { stat } = await this.policy.existingFile(name, { maxBytes: maxNote });
         let note = this.notes.get(name);
-        if (!note || note.stamp !== stamp(stat)) {
+        const trusted = changes && !changes.has(name) && note;
+        const file = trusted ? null : await this.policy.existingFile(name, { maxBytes: maxNote });
+        if (file && (!note || note.stamp !== stamp(file.stat))) {
+          const { stat } = file;
           const { bytes, info } = await read(this.policy, name, maxNote, stamp(stat));
           const source = bytes.toString('utf8');
           const embeds = imageEmbeds(source);
@@ -354,8 +430,17 @@ export class ImageTextIndex {
           note = { embeds, stamp: stamp(info), changed: stat.mtimeMs };
         }
         nextNotes.set(name, note);
+        const refKey = ref => (ref.wiki ? 'wiki:' : 'md:') + ref.ref;
+        const priorRefs = changes?.has(name)
+          ? new Set(this.notes.get(name)?.embeds.map(refKey)) : null;
         for (const ref of note.embeds) {
           const image = resolve(name, ref);
+          // A watch event can be dropped (especially for a new directory).
+          // Resolve new references against a fresh listing if the attachment
+          // did not arrive with the note. Never guess from a stale basename.
+          if (priorRefs && !changes.has(image) && !priorRefs.has(refKey(ref))) {
+            return this.scan(signal);
+          }
           if (!image) { snapshot.unresolved++; continue; }
           if (!refs.has(image)) refs.set(image, []);
           refs.get(image).push({ name, ...ref, stamp: note.stamp, changed: note.changed });
@@ -374,8 +459,9 @@ export class ImageTextIndex {
         signal.throwIfAborted();
         try {
           let entry = this.entries.get(image);
-          const file = await this.policy.existingFile(image, { maxBytes: maxImage });
-          if (entry?.stamp === stamp(file.stat)) {
+          const reuse = changes && entry && !changes.has(image) && !links.some(ref => changes.has(ref.name));
+          const file = reuse ? null : await this.policy.existingFile(image, { maxBytes: maxImage });
+          if (reuse || entry?.stamp === stamp(file.stat)) {
             used.add(entry.hash);
             snapshot.cached++;
           } else {
@@ -390,12 +476,14 @@ export class ImageTextIndex {
       }
     } finally { await recognizer.close(); }
     signal.throwIfAborted();
-    const saved = await fs.readdir(this.directory).catch(() => []);
+    const saved = changes ? [...this.catalog.used].map(hash => hash + '.txt')
+      : await fs.readdir(this.directory).catch(() => []);
     for (const file of saved) {
       if (/^[a-f0-9]{64}\.txt$/.test(file) && !used.has(file.slice(0, -4))) {
         await fs.rm(path.join(this.directory, file), { force: true }).catch(() => {});
       }
     }
+    this.catalog = { paths, used, at: changes ? this.catalog.at : Date.now() };
   }
 
   async valid(name, expected) {
@@ -408,7 +496,7 @@ export class ImageTextIndex {
   async ensure(signal) {
     if (!this.enabled || this.closed) return;
     const changed = this.changes.size > 0;
-    if (!this.lastScan || Date.now() - this.lastScan > 60_000) void this.refresh();
+    if (!this.lastScan || Date.now() - (this.catalog?.at || this.lastScan) > 60_000) void this.refresh();
     else if (changed) void this.refresh({ observed: true });
     // A question right after a paste may wait briefly for fresh OCR. Never
     // block the main retrieval route on a whole-library backfill.
@@ -465,6 +553,83 @@ export class ImageTextIndex {
       item.endLine = item.startLine;
     }
     return this.enabled && !this.closed ? results : [];
+  }
+
+  async clues(query, { alternatives = [], signal } = {}) {
+    if (typeof query !== 'string' || query.length > 200 || !query.trim() ||
+        !Array.isArray(alternatives) || alternatives.length > 8 ||
+        alternatives.some(term => typeof term !== 'string' || !term.trim() || term.length > 24)) {
+      throw Error('请使用 200 字以内的问题和至多 8 个短词。');
+    }
+    signal?.throwIfAborted();
+    if (!this.enabled || this.closed) return [];
+    const terms = clueTerms(query, alternatives);
+    if (!terms.length) return [];
+    await this.ensure(signal);
+    const epoch = this.reads.signal;
+    const candidates = [];
+    const content = new Map();
+    // Count each image only once. Reusing a slide across notes should not
+    // increase its relevance or crowd other slides out of the shortlist.
+    let position = 0;
+    for (const [image, entry] of this.entries) {
+      if (++position % 128 === 0) await delay(0, undefined, { signal });
+      signal?.throwIfAborted();
+      if (epoch.aborted || !this.enabled || this.closed) return [];
+      if (!entry.words) continue;
+      let group = content.get(entry.hash);
+      if (!group) {
+        const hits = terms.filter(t => entry.words.includes(t.word));
+        for (const term of hits) term.frequency++;
+        group = { hits, sources: [], words: entry.words };
+        content.set(entry.hash, group);
+        if (hits.length) candidates.push(group);
+      }
+      if (group.hits.length) group.sources.push({ image, entry });
+    }
+    for (const term of terms) term.weight *= Math.log((content.size + 1) / (term.frequency + 0.5));
+    for (const group of candidates) {
+      group.hits.sort((a, b) => b.weight - a.weight);
+      // Repeated mentions can distinguish two slides on the same topic.
+      // Bound their contribution so OCR noise cannot dominate a rare term.
+      let relevance = 0;
+      for (const { word, weight } of group.hits) {
+        const first = group.words.indexOf(word);
+        const repeated = group.words.includes(word, first + word.length);
+        relevance += weight * (repeated ? 1.35 : 1);
+      }
+      group.score = relevance / ((80 + group.words.length) ** 0.25);
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    const results = [];
+    let stale = false, checked = 0;
+    groups: for (const { hits, sources } of candidates) {
+      if (results.length >= 6 || epoch.aborted) break;
+      for (const { image, entry } of sources) {
+        signal?.throwIfAborted();
+        if (++checked > 64) break groups;
+        if (!await this.valid(image, entry.stamp)) { stale = true; continue; }
+        for (const ref of entry.links) {
+          if (++checked > 64) break groups;
+          if (!await this.valid(ref.name, ref.stamp)) { stale = true; continue; }
+          const quote = excerpt(entry.text, entry.words.indexOf(hits[0].word));
+          const displayed = normalize(quote.slice(0, 230));
+          const present = hits.filter(t => displayed.includes(t.word));
+          const words = present.filter(t => t.whole);
+          const matchedTerms = (words.length ? words : present).map(t => t.word).slice(0, 6);
+          results.push({
+            path: ref.name, name: path.posix.basename(ref.name), matchedTerms,
+            phraseMatch: phraseMatch(normalize(query), displayed, present),
+            snippet: quote.slice(0, 230), passages: [{ path: ref.name, line: ref.line,
+              headings: ref.headings, quote, basis: 'ocr', image, anchor: ref.anchor, imageHash: entry.hash }],
+          });
+          continue groups;
+        }
+      }
+    }
+    signal?.throwIfAborted();
+    if (stale && !epoch.aborted) void this.refresh();
+    return this.enabled && !this.closed && !epoch.aborted ? results : [];
   }
 
   // A targeted read uses the current note, not just a potentially incomplete

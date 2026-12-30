@@ -1274,6 +1274,16 @@ export async function createApp(configInput, dependencies = {}) {
       if (pathname === '/api/knowledge/search' && req.method === 'GET') {
         const context = resolveKnowledgeContext(requestKnowledgeBaseId(url));
         const mode = url.searchParams.get('mode') || 'keyword';
+        if (mode === 'image-clues') {
+          const query = (url.searchParams.get('q') || '').trim();
+          if (!query || query.length > 200) throw httpError(400, '请输入 200 字以内的图片线索。', 'INVALID_SEARCH_QUERY');
+          const index = context.store.imageText;
+          if (!index?.enabled) throw httpError(409, '请先开启图片文字搜索。', 'OCR_DISABLED');
+          const results = await index.clues(query);
+          return json(res, 200, { route: mode, query, results, ...contextIdentity(context),
+            imagesPending: Boolean(index.status().running),
+            diagnostics: { embeddingUsed: false, rerankerUsed: false } });
+        }
         if (!['keyword', 'semantic', 'hybrid'].includes(mode)) {
           throw httpError(400, 'Search mode is invalid.', 'INVALID_SEARCH_MODE');
         }

@@ -812,6 +812,8 @@ dialog::backdrop { background: #0a1d364f; backdrop-filter: none; }
 }
 #knowledge-draft-form footer button { width: auto; min-height: 40px; }
 #knowledge-find-dialog .knowledge-search-panel { padding: 0; background: transparent; }
+#knowledge-find-dialog .knowledge-section-heading small { display: none; }
+#knowledge-find-dialog .knowledge-section-heading { margin: 0 0 6px; justify-content: space-between; }
 #knowledge-find-dialog #knowledge-search-input { padding: 10px 12px; font-size: 16px; }
 #knowledge-find-dialog :is(.knowledge-search-result,.knowledge-search-results>p) {
   color: var(--copy); background: var(--wash); border: 1px solid var(--line);
@@ -1255,6 +1257,22 @@ dialog::backdrop { background: #0a1d364f; backdrop-filter: none; }
 }
 #image-text-panel summary { color: var(--pen); font-weight: 550; cursor: pointer; }
 #image-text-panel p { margin: 8px 0; color: var(--copy); font-size: 13px; line-height: 1.7; }
+#image-clue-actions:not([hidden]) {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; margin-top: 9px; font-size: 13px; line-height: 1.6; color: var(--copy);
+}
+#knowledge-find-dialog #image-clue-search {
+  flex: none; padding: 8px 12px; border: 1px solid var(--line);
+  min-height: 40px; background: var(--paper); color: var(--pen);
+  font-size: 13px; font-weight: 600; border-radius: 9px; box-shadow: none;
+}
+#knowledge-find-dialog #image-clue-search:hover {
+  background: var(--selected); transform: none;
+}
+#knowledge-find-dialog .knowledge-search-results .image-clue-info {
+  margin: 0 0 6px; color: var(--copy); font-size: 13px; line-height: 1.65;
+  border: 0; background: transparent;
+}
 #image-text-panel button, .image-proof button {
   background: var(--paper); border: 1px solid var(--line); box-shadow: none;
   color: var(--pen); border-radius: 8px; padding: 7px 10px; font-size: 13px; min-height: 38px;

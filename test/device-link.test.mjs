@@ -458,3 +458,25 @@ test('a paired lookup reports partial image results and line numbers without exp
   running = false;
   assert.deepEqual(await guest.handle(message), { results });
 });
+
+test('a paired reader can choose image clues without receiving image data or internal filenames', async t => {
+  const { ctx } = fixture(t);
+  ctx.store.imageText = {
+    enabled: true, entries: new Map([['demo', {}]]), status: () => ({ running: false }),
+    async clues(query) {
+      assert.equal(query, '实验时的棱镜');
+      return [{ path: '光学.md', snippet: '棱镜课件', matchedTerms: ['棱镜'],
+        passages: [{ basis: 'ocr', line: 4, image: 'private.png', imageHash: 'hidden' }] }];
+    },
+  };
+  let time = clockStart;
+  const guest = createGuest({ context: ctx, ai: false, now: () => time });
+  t.after(() => guest.close());
+  const message = { op: 'search', imageClues: true, text: '实验时的棱镜' };
+  assert.deepEqual(await guest.handle(message), { imageClues: true, canFindImages: true, results: [
+    { path: '光学.md', snippet: '棱镜课件', terms: ['棱镜'], imageLines: [4] },
+  ] });
+  time += 900;
+  ctx.store.imageText.enabled = false;
+  assert.deepEqual(await guest.handle(message), { imageClues: true, results: [] });
+});

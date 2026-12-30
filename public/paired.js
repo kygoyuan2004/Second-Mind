@@ -269,31 +269,44 @@
     }
     if (isNew || bottom) scroller.scrollTop = scroller.scrollHeight;
   }
-  function showResults(items, text, pending, refresh) {
+  function showResults(result, text, refresh) {
+    const { results: items, imagesPending: pending, canFindImages, imageClues } = result;
     const group = refresh || append('search-group', '');
     if (!group.isConnected) return;
     group.replaceChildren();
     const anchor = append('prompt', text, group);
-    if (pending) {
-      const note = append('answer', '主机仍在识别图片，当前结果可能不完整。', group);
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'refresh-images';
-      retry.textContent = '重新搜索';
-      retry.onclick = async () => {
-        if (working || sending || desk.running()) return notice('请等当前操作完成后再搜索。');
-        retry.disabled = true;
-        await command('search', { text }, group);
-        if (retry.isConnected) retry.disabled = false;
+    const messages = [];
+    if (pending) messages.push('主机仍在识别图片，当前结果可能不完整。');
+    if (imageClues) messages.push(items.length
+      ? '找到 ' + items.length + ' 张可能相关的图片，可在主机核对原图。'
+      : '暂时没有图片匹配，试试图中的名称或数字。');
+    else if (!pending && !items.length) messages.push('没有找到匹配的笔记，试试更短的关键词。');
+    if (messages.length || canFindImages) {
+      const note = append('answer', messages.join('\n'), group);
+      const action = (label, clues) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = pending ? 'refresh-images' : 'clue-images';
+        button.textContent = label;
+        button.onclick = async () => {
+          if (working || sending || desk.running()) return notice('请等当前操作完成后再搜索。');
+          button.disabled = true;
+          await command('search', { text, ...(clues ? { imageClues: true } : {}) }, group);
+          if (button.isConnected) button.disabled = false;
+        };
+        note.append(button);
       };
-      note.append(retry);
-    } else if (!items.length) append('answer', '没有找到匹配的笔记，试试更短的关键词。', group);
+      if (pending) action('重新搜索', imageClues);
+      if (!pending && (canFindImages || imageClues)) action(imageClues ? '返回原文搜索' : '按线索找图', !imageClues);
+    }
     for (const hit of items) {
       const row = append('source', '', group);
       const path = document.createElement('strong');
       path.textContent = hit.path;
       const quote = document.createElement('p');
-      quote.textContent = (hit.imageLines?.length ? '配图位于第 ' + hit.imageLines.join('、') + ' 行\n' : '') + hit.snippet;
+      quote.textContent = (hit.imageLines?.length ? '配图位于第 ' + hit.imageLines.join('、') + ' 行\n' : '')
+        + (imageClues && hit.terms?.length ? '匹配「' + hit.terms.slice(0, 3).join('」「') + '」\n' : '')
+        + (imageClues ? hit.snippet.replace(/\s+/gu, ' ') : hit.snippet);
       row.append(path, quote);
     }
     anchor.scrollIntoView({ block: 'start' });
@@ -342,7 +355,7 @@
     if (phase === 'active' || phase === 'pending') remember();
   }
 
-  let queue = Promise.resolve();
+  let queue = Promise.resolve(), nextSearch = 0;
   function command(op, payload = {}, refreshGroup = null) {
     if (op !== 'poll' && sending && op !== 'leave') return;
     clearTimeout(timer);
@@ -355,7 +368,15 @@
     queue = queue.then(async () => {
       if (phase === 'closed') return;
       try {
+        // Let users switch between literal and clue results immediately.
+        // Serialize read-only requests through the host's 500 ms search interval.
+        if (op === 'search') {
+          const wait = nextSearch - performance.now();
+          if (wait > 0) await new Promise(resolve => setTimeout(resolve, Math.ceil(wait)));
+          if (phase !== 'active') return;
+        }
         const result = await exchange(op, payload);
+        if (op === 'search') nextSearch = performance.now() + 510;
         if (phase === 'closed') return;
         if (failures) notice('');
         failures = 0;
@@ -371,7 +392,7 @@
         if (!refreshGroup && (op === 'ask' || op === 'search')) {
           if (editor.value.trim() === payload.text) editor.value = '';
         }
-        if (result.results) showResults(result.results, payload.text, result.imagesPending, refreshGroup);
+        if (result.results) showResults(result, payload.text, refreshGroup);
         render(result);
         return result;
       } catch (error) {

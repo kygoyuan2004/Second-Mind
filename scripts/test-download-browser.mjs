@@ -219,6 +219,13 @@ try {
         const screenshot = guide.locator('img');
         await screenshot.scrollIntoViewIfNeeded();
         assert.equal(await screenshot.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 1320);
+        const templates = await guide.locator('figcaption a').evaluateAll(links => Promise.all(links.map(async link => {
+          const image = new Image();
+          image.src = link.href;
+          await image.decode();
+          return [new URL(link.href).pathname, image.naturalWidth];
+        })));
+        assert.deepEqual(templates, ['diary', 'note'].map(name => [SITE_BASE + 'desktop-template-' + name + '.png', 1366]));
         const contrastFailures = await page.evaluate(() => {
           const rgb = value => value.match(/[\d.]+/g).map(Number);
           const luminance = values => values.slice(0, 3).map(n => n / 255)

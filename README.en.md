@@ -34,7 +34,7 @@ This repository uses the **Claude Agent SDK** with **Anthropic Messages**. For a
 | Goal | Where to start |
 | --- | --- |
 | Try it in a browser | [Replay a recorded Q&A](https://kygoyuan2004.github.io/Second-Mind/en/try/) with [three sample notes (ZIP)](https://kygoyuan2004.github.io/Second-Mind/assets/second-mind-demo-en.zip). Click a citation, view the next turn and export the result. No account or API key required. |
-| Install a desktop release | [v0.5.0](https://github.com/kygoyuan2004/Second-Mind/releases/tag/v0.5.0) for Windows x64 and Linux x64 (AppImage and deb). |
+| Install a desktop release | [v0.5.1](https://github.com/kygoyuan2004/Second-Mind/releases/tag/v0.5.1) for Windows x64 and Linux x64 (AppImage and deb). |
 | Open the new workspace | Choose a local Vault. The sidebar switches between Q&A, diary and video notes. Pick a template above the input or pair another device from the top bar. |
 | Host a web workspace | [Use Docker](#docker-web) with the default host port `8787`. |
 
@@ -133,6 +133,8 @@ The desktop workspace has six built-in templates each for **Notes** (随心记) 
 - **Multiple entries per day** — If the date already has a diary, edit only the addition. Expand the read-only original and confirm the append. If another device saved first, reload the original, keep your edits and confirm again.
 
 ## Find words inside a screenshot
+
+If you remember just a few words, type them in **搜原文** and select **按线索找图**. Check up to six images against the originals on the host. Paired search also shows matching text and line numbers. The agent can try related words and reopen a note to verify a passage.
 
 Search for the slide title in **搜原文** and open the image hit to check the original, note and line. The host indexes text in local Markdown and Obsidian embeds with an offline OCR worker. The first scan takes time. Expand **图片文字** for progress. The assistant can cite matching excerpts. If you remember the note but not the words in a slide, ask it to compare adjacent images in that note. Local suggestions appear separately from citations. To analyze a diagram, open the image on the desktop, choose **加入提问** and send the attachment to an image-capable model. External AI providers may receive these excerpts when you ask a question. Check technical symbols, diagrams and handwriting against the image. [Coverage, cache and privacy](docs/image-search.md)
 

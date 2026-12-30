@@ -222,12 +222,12 @@ ${previewSection}
   <p>${t('点「切换工作区」，在页面底部核对版本号。','Choose 切换工作区 (Switch workspace) and check the version in the footer.')}</p>
   <ul class="version-check">${stable.map(edition => '<li>Second Mind ' + edition.version + ' · ' + escape(edition.name) + '</li>').join('')}</ul>
   <h3>${t('第一次使用','First time here?')}</h3>
-  <p>${t('点「创建示例库并进入」即可离线搜索。要让 AI 回答，点「连接模型」。','Choose 创建示例库并进入 to search a sample vault offline. Select 连接模型 to set up AI answers.')}</p>
+  <p>${t('点「创建示例库并进入」，用「搜原文」离线查找笔记和图片中的文字。要让 AI 回答，点「连接模型」。','Choose 创建示例库并进入 to open a sample vault. Use 搜原文 to search notes and text in embedded images offline. Select 连接模型 to set up AI answers.')}</p>
   <a download href="${base}assets/second-mind-demo-${zh ? 'zh' : 'en'}.zip">${t('下载示例库（ZIP）','Download sample vault (ZIP)')} ↓</a>
 </div>
 <figure>
   <a href="${base}desktop-workspace.png"><img src="${base}desktop-workspace.png" alt="${t('Second Mind 本机工作区，左侧切换问答、日记和视频整理，底部输入关键词或问题。','Second Mind local workspace with a navigation sidebar and a search box at the bottom.')}" width="1320" height="835" loading="lazy"></a>
-  <figcaption>${t('本机工作区 · 未连接模型时的检索界面，点击放大。','Local workspace before connecting a model. Select to enlarge.')}</figcaption>
+  <figcaption>${t('点击截图放大。打开工作台右上角的「模板」，分别设置','Select the screenshot to enlarge it. Open 模板 (Templates) at the top right to set separate defaults for ')}<a href="${base}desktop-template-diary.png">${t('日记模板','diary entries')}</a>${t('和',' and ')}<a href="${base}desktop-template-note.png">${t('笔记模板','notes')}</a>${t('。','.')}</figcaption>
 </figure>
 </div>
 <div class="install-grid install-security">

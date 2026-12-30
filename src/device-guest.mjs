@@ -137,13 +137,19 @@ export function createGuest({ context, createTask, ai, model, effort, modelCatal
       if (op === 'search') {
         if (now() - lastSearch < 500) return { error: 'SLOW' };
         lastSearch = now();
-        const hits = await store.keywordSearch(input, { limit: 8, taskMode: 'normal' });
+        const index = store.imageText;
+        const byClue = message.imageClues === true;
+        const hits = byClue ? (index?.enabled ? await index.clues(input) : [])
+          : await store.keywordSearch(input, { limit: 8, taskMode: 'normal' });
         return {
-          ...(store.imageText?.status().running ? { imagesPending: true } : {}),
+          ...(index?.status().running ? { imagesPending: true } : {}),
+          ...(index?.enabled && index.entries?.size ? { canFindImages: true } : {}),
+          ...(byClue ? { imageClues: true } : {}),
           results: hits.slice(0, 8).map(hit => {
             const lines = [...new Set((hit.passages || []).filter(p => p.basis === 'ocr' &&
               Number.isSafeInteger(p.line) && p.line > 0).map(p => p.line))].slice(0, 8);
             return { path: cut(hit.path, 320), snippet: cut(hit.snippet, 700),
+              ...(byClue ? { terms: hit.matchedTerms.map(t => cut(t, 32)) } : {}),
               ...(lines.length ? { imageLines: lines } : {}) };
           }),
         };

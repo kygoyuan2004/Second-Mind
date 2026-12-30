@@ -103,8 +103,8 @@ textarea::placeholder { color: var(--quiet); opacity: .96; }
   #intro { padding: 0; }
 }
 
-.answer .refresh-images {
-  display: block; margin-top: 8px; min-height: 44px; padding: 8px 14px;
+.answer .refresh-images, .answer .clue-images {
+  display: inline-block; margin: 6px 8px 0 0; min-height: 44px; padding: 8px 14px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--back); color: var(--blue);
 }
 .answer .cite {

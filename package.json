@@ -1,7 +1,7 @@
 {
   "name": "second-mind",
   "desktopName": "second-mind.desktop",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Self-hosted Obsidian knowledge workspace powered by the Claude Agent SDK",
   "type": "module",
   "license": "MIT",

@@ -77,6 +77,7 @@ Authenticated retrieval routes:
 |---|---|
 | `GET /api/knowledge/status?knowledgeBaseId=ID` | Selected base, model catalog, retrieval, WebSearch, modes, and active task |
 | `GET /api/knowledge/search?knowledgeBaseId=ID&q=TEXT&mode=keyword&limit=30` | Search with `keyword`, `semantic`, or `hybrid` route. Keyword and hybrid results may include `basis: "ocr"` passages with image and note line. Keyword results may set `imagesPending` during indexing. |
+| `GET /api/knowledge/search?knowledgeBaseId=ID&q=TEXT&mode=image-clues` | Local OCR candidates for up to 200 characters, with matching fragments, note paths and lines. At most six distinct images. Check `imagesPending` before assuming the list is complete. Returns 409 if image search is disabled. |
 | `GET /api/knowledge/image-text?knowledgeBaseId=ID` | Local image index progress and counts, without recognized text |
 | `POST /api/knowledge/image-text?knowledgeBaseId=ID` | Administrator action `{"action":"refresh"}`, `enable` or `disable`. Disabling removes this Vault's OCR cache. |
 | `GET /api/knowledge/image-source?knowledgeBaseId=ID&note=PATH&line=N&image=PATH&hash=HASH` | Read a cited embedded raster after checking the current allowed note, line and file hash |

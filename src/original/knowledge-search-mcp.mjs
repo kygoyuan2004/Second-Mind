@@ -25,7 +25,8 @@ export function createKnowledgeSearchServer(store, task, options = {}) {
           }
         }, { alwaysLoad: true }),
       ...(canReadImages(store, task) ? [tool('ReadNoteImages', imageDescription, {
-        path: z.string().min(1).max(4096).describe('Markdown 笔记的库内相对路径'),
+        path: z.string().min(1).max(4096).optional().describe('已知的 Markdown 笔记路径，跨笔记找图时省略'),
+        clues: z.array(z.string().min(1).max(24)).min(1).max(8).optional(),
         line: z.number().int().positive().optional(), query: z.string().min(1).max(200).optional(),
         offset: z.number().int().min(0).max(1_000_000).optional(), limit: z.number().int().min(1).max(4).optional(),
       }, async input => {
@@ -33,7 +34,7 @@ export function createKnowledgeSearchServer(store, task, options = {}) {
           const result = await readNoteImages(store, task, input);
           return { content: [{ type: 'text', text: JSON.stringify(result) }] };
         } catch {
-          return { isError: true, content: [{ type: 'text', text: '请核对笔记路径、行号和图片文字设置。' }] };
+          return { isError: true, content: [{ type: 'text', text: '跨笔记找图传 query 和可选的 clues。查看原文传 path 和可选的 line。请检查图片文字设置。' }] };
         }
       }, { alwaysLoad: true })] : []),
       tool(

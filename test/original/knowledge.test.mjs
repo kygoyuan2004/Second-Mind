@@ -834,3 +834,47 @@ test('知识库 Agent 始终只读、按开关开放 Tavily MCP，历史与草�
     (error) => error.code === 'TOO_MANY_ATTACHMENTS',
   );
 });
+
+test('任务只有在释放用户占用后才通知完成，随后可立即追问', async t => {
+  const fixture = await makeVault();
+  let entered, release;
+  const enteredAudit = new Promise(resolve => { entered = resolve; });
+  const resumeAudit = new Promise(resolve => { release = resolve; });
+  const audit = fixture.store.audit.bind(fixture.store);
+  fixture.store.audit = async data => {
+    if (data.action === 'task_finished') {
+      entered();
+      await resumeAudit;
+    }
+    return audit(data);
+  };
+  const manager = new KnowledgeAgentManager({
+    store: fixture.store, conversationFile: fixture.conversations, index: false,
+    queryFn: async function* () { yield resultMessage('已完成'); },
+    videoProcessor: { ready: Promise.resolve(), async cleanupStale() {}, async status() { return { available: false }; } },
+  });
+  t.after(async () => {
+    release();
+    manager.close();
+    await manager.persistQueue.catch(() => {});
+    await fixture.close();
+  });
+  await manager.ready;
+  const user = 'user-followup';
+  const question = { kind: 'qa', prompt: '上周学习了哪些概念？', model: 'default', effort: 'high' };
+  const first = await manager.createTask(user, question);
+  await enteredAudit;
+  const task = manager.getTask(user, first.taskId);
+  try {
+    assert.equal(task.status, 'running');
+    assert.ok(!task.events.some(e => e.type === 'done'));
+    assert.equal(manager.cancel(user, task.id).status, 'running', 'do not cancel a reply being committed');
+  } finally { release(); }
+  await waitFor(() => task.status === 'completed');
+  assert.equal(task.events.filter(e => e.type === 'done').length, 1);
+  const answer = await manager.createTask(user, {
+    ...question, conversationId: first.conversationId, prompt: '哪一篇笔记提到了它？',
+  });
+  await waitFor(() => manager.getTask(user, answer.taskId).status === 'completed');
+  assert.equal(answer.conversationId, first.conversationId);
+});

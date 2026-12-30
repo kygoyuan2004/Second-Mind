@@ -48,7 +48,7 @@ export async function findNoteImages(store, task, { query, clues }, signal) {
   const matches = await store.imageText.clues(query, { alternatives: clues, signal: stop });
   stop?.throwIfAborted();
   if (!canReadImages(store, task)) throw Error('已停止读取图片文字。');
-  const reviewed = matches.filter(hit => hit.phraseMatch || hit.matchedTerms.length > 1 ||
+  const reviewed = matches.filter(hit => hit.phraseMatch ||
     (fold(query).length >= 2 && fold(hit.snippet).includes(fold(query))));
   task.imageSuggestions = new Set(reviewed.map(hit => imageKey(hit.passages[0])));
   // A candidate can look plausible while covering an unrelated subject.

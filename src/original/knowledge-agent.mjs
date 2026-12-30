@@ -362,22 +362,36 @@ function promptWithAttachments(task) {
   })();
 }
 
-function candidateContext(results, task) {
+export function candidateContext(results, task) {
   if (!results.length) return '混合检索没有找到候选文件。仍需使用 KnowledgeSearch/Glob/Grep 在全库复核。';
   let used = 0;
   const blocks = [];
   for (const [index, result] of results.entries()) {
-    const block = [
-      `${index + 1}. 路径：${result.path}`,
+    const remaining = 24_000 - used - (blocks.length ? 2 : 0);
+    if (remaining <= 0) break;
+    const location = `${index + 1}. 路径：${result.path}`;
+    if (location.length > remaining) continue;
+    let block = [
+      location,
       result.heading ? `   标题：${result.heading}` : '',
       result.startLine ? `   建议定点读取：${result.startLine}-${result.endLine || result.startLine} 行` : '',
       result.lineNumbers?.length ? `   实时命中行：${result.lineNumbers.join('、')}` : '',
       result.relatedPaths?.length ? `   关联原文/整理版：${result.relatedPaths.join(' · ')}` : '',
       result.snippet ? `   片段：${result.snippet}` : '',
-      ...(result.passages || []).slice(0, 16).map((p) =>
-        `   ${registerEvidence(task, p)} ${p.headings.join(' › ')} 第${p.line}行${p.basis === 'ocr' ? ' · 图片文字（本地 OCR，可能误读）' : p.basis === 'image' ? ' · 仅定位，未识别到文字' : ''}：${p.quote}`),
     ].filter(Boolean).join('\n');
-    if (used + block.length > 24_000) break;
+    if (block.length > remaining) block = location;
+    // Keep complete, citable passages. One oversized heading or excerpt
+    // should not discard the other slides or suppress all later notes.
+    for (const p of (result.passages || []).slice(0, 16)) {
+      const basis = p.basis === 'ocr' ? ' · 图片文字（本地 OCR，可能误读）' : p.basis === 'image' ? ' · 仅定位，未识别到文字' : '';
+      const suffix = ` ${p.headings.join(' › ')} 第${p.line}行${basis}：${p.quote}`;
+      if (block.length + suffix.length > remaining) continue;
+      const row = `\n   ${registerEvidence({}, p)}${suffix}`;
+      if (block.length + row.length > remaining) continue;
+      registerEvidence(task, p);
+      block += row;
+    }
+    if (blocks.length) used += 2;
     blocks.push(block);
     used += block.length;
   }

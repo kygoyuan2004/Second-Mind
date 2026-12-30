@@ -569,6 +569,9 @@ export class ImageTextIndex {
     if (!this.enabled || this.closed) return [];
     const terms = clueTerms(query, alternatives);
     if (!terms.length) return [];
+    // Some Chinese technical terms split into single characters. An explicit
+    // clue can still be a word if it is present verbatim in the shown text.
+    const supplied = alternatives.map(normalize).filter(word => [...word].length >= 2 && !genericClue.test(word));
     await this.ensure(signal, recheck);
     const epoch = this.reads.signal;
     const candidates = [];
@@ -619,11 +622,17 @@ export class ImageTextIndex {
           const quote = excerpt(entry.text, entry.words.indexOf(hits[0].word));
           const displayed = normalize(quote.slice(0, 230));
           const present = hits.filter(t => displayed.includes(t.word));
-          const words = present.filter(t => t.whole);
-          const matchedTerms = (words.length ? words : present).map(t => t.word).slice(0, 6);
+          const words = [...new Set([
+            ...present.filter(t => t.whole).map(t => t.word),
+            ...supplied.filter(word => displayed.includes(word)),
+          ])];
+          const matchedTerms = (words.length ? words : present.map(t => t.word)).slice(0, 6);
+          // Adjacent fragments of the same word are not independent clues.
+          const pair = supplied.length > 0 && phraseMatch(displayed, displayed,
+            words.map(word => ({ word, whole: true })));
           results.push({
             path: ref.name, name: path.posix.basename(ref.name), matchedTerms,
-            phraseMatch: phraseMatch(normalize(query), displayed, present),
+            phraseMatch: pair || phraseMatch(normalize(query), displayed, present),
             snippet: quote.slice(0, 230), passages: [{ path: ref.name, line: ref.line,
               headings: ref.headings, quote, basis: 'ocr', image, anchor: ref.anchor, imageHash: entry.hash }],
           });

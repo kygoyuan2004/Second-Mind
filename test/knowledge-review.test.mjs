@@ -383,3 +383,47 @@ test('composer stays available across modes and a pending submit cannot erase a 
   assert.equal(sent, 1);
   assert.equal(await field.inputValue(), newer);
 });
+
+test('keyword search adds the second picture when background OCR finishes after a partial match', { timeout: 25000 }, async t => {
+  const f = await sdkApplication(t, {
+    config: { llm: { provider: 'disabled' } },
+    prepareProject: async p => {
+      await fs.writeFile(path.join(p.vaultPath, '课堂.md'), '# 实验\n![[第一张.png]]\n\n![[第二张.png]]');
+      const slide = await fs.readFile(new URL('./fixtures/ocr-slide.png', import.meta.url));
+      await fs.writeFile(path.join(p.vaultPath, '第一张.png'), slide);
+      await fs.writeFile(path.join(p.vaultPath, '第二张.png'), Buffer.concat([slide, Buffer.of(1)]));
+    },
+    fetch: async () => { throw Error('unexpected model'); },
+  });
+  const page = await openBrowser(t, f);
+  if (!page) return;
+  const index = f.manager.store.imageText;
+  // Reset the initial pass even when the browser takes a long time to launch.
+  await index.setEnabled(false);
+  const started = Promise.withResolvers(), finish = Promise.withResolvers();
+  let calls = 0;
+  index.recognizer = () => ({
+    async read() {
+      if (++calls === 2) {
+        started.resolve();
+        await finish.promise;
+      }
+      return '课上实验观察记录';
+    }, async close() {},
+  });
+  try {
+    await index.setEnabled(true);
+    await started.promise;
+    await page.fill('#knowledge-prompt', '课上实验观察记录');
+    await page.click('#knowledge-send');
+    const labels = page.locator('.knowledge-search-result .image-text-label');
+    await labels.first().waitFor();
+    assert.equal(await labels.count(), 1);
+    finish.resolve();
+    await labels.nth(1).waitFor();
+    assert.deepEqual((await labels.allTextContents()).map(s => Number(s.match(/第 (\d+) 行/u)[1])), [2, 4]);
+    assert.equal(calls, 2);
+  } finally {
+    finish.resolve();
+  }
+});

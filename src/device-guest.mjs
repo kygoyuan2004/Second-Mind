@@ -138,9 +138,15 @@ export function createGuest({ context, createTask, ai, model, effort, modelCatal
         if (now() - lastSearch < 500) return { error: 'SLOW' };
         lastSearch = now();
         const hits = await store.keywordSearch(input, { limit: 8, taskMode: 'normal' });
-        return { results: hits.slice(0, 8).map(hit => ({
-          path: cut(hit.path, 320), snippet: cut(hit.snippet, 700),
-        })) };
+        return {
+          ...(store.imageText?.status().running ? { imagesPending: true } : {}),
+          results: hits.slice(0, 8).map(hit => {
+            const lines = [...new Set((hit.passages || []).filter(p => p.basis === 'ocr' &&
+              Number.isSafeInteger(p.line) && p.line > 0).map(p => p.line))].slice(0, 8);
+            return { path: cut(hit.path, 320), snippet: cut(hit.snippet, 700),
+              ...(lines.length ? { imageLines: lines } : {}) };
+          }),
+        };
       }
       const activeChoice = select(choice);
       if (choice !== undefined && !activeChoice) return { error: 'CHOICE' };

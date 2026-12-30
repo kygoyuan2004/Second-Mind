@@ -63,6 +63,7 @@ article {
 #intro img { margin-bottom: 10px; }
 #messages { display: grid; gap: 17px; color: var(--copy); padding: 15px 3px 23px; font-size: 16px; overflow-wrap: anywhere; }
 #messages:empty { display: none; }
+.search-group { display: grid; gap: 17px; }
 .prompt { justify-self: end; max-width: 92%; padding: 10px 16px; border-radius: 16px 16px 4px 16px; background: var(--tint); white-space: pre-wrap; }
 .answer { white-space: pre-wrap; line-height: 1.85; }
 .answer strong { color: var(--ink); font-weight: 650; }
@@ -102,6 +103,10 @@ textarea::placeholder { color: var(--quiet); opacity: .96; }
   #intro { padding: 0; }
 }
 
+.answer .refresh-images {
+  display: block; margin-top: 8px; min-height: 44px; padding: 8px 14px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--back); color: var(--blue);
+}
 .answer .cite {
   display: inline-flex; align-items: center; justify-content: center; vertical-align: .18em;
   margin-inline: 3px; min-height: 19px; min-width: 19px; padding: 0 4px;

@@ -410,3 +410,27 @@ test('a generic SDK image read is denied before it can reach the model', { timeo
   assert.match(requests[1], /图片只能用 ReadNoteImages|原图需要用户主动添加/);
   assert(requests.every(text => !text.includes('iVBORw0KGgo') && !text.includes('"type":"image"')));
 });
+
+test('a title-only question checks for a second nearby match during backfill and excludes unrelated slides', async () => {
+  const slide = (line, quote) => ({ path: relative, line, quote, basis: 'ocr', imageHash: String(line) });
+  const visible = slide(2, title);
+  const calls = [];
+  const store = { imageText: { enabled: true, status: () => ({ running: true }),
+    async readNoteImages(input) {
+      calls.push(input);
+      return { items: [visible, slide(4, title + '？'), slide(6, '其他主题')].map(passage => ({ passage })) };
+    } } };
+  const ask = async candidates => {
+    const task = { kind: 'qa', prompt: title + '？', candidates, abortController: new AbortController() };
+    await supplementImages(store, task);
+    return task;
+  };
+  const hit = { path: relative, passages: [visible] };
+  const task = await ask([hit]);
+  assert.equal(calls[0].line, 2);
+  assert.deepEqual(task.candidates[0].passages.map(p => p.line), [2, 4]);
+  await ask([hit, { ...hit, path: '另一篇.md' }]);
+  store.imageText.status = () => ({ running: false });
+  await ask([hit]);
+  assert.equal(calls.length, 1);
+});

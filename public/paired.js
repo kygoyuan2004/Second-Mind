@@ -200,11 +200,11 @@
       : '只读 · 搜索原文不调用 AI';
     desk.sync({ working, sending, hasAI, selectable: Boolean(models[activeIndex]) });
   }
-  function append(type, text) {
+  function append(type, text, parent = log) {
     const div = document.createElement('div');
     div.className = type;
     div.textContent = text;
-    log.append(div);
+    parent.append(div);
     el('intro').hidden = true;
     return div;
   }
@@ -269,15 +269,31 @@
     }
     if (isNew || bottom) scroller.scrollTop = scroller.scrollHeight;
   }
-  function showResults(items, text) {
-    const anchor = append('prompt', text);
-    if (!items.length) append('answer', '没有找到匹配的笔记，试试更短的关键词。');
+  function showResults(items, text, pending, refresh) {
+    const group = refresh || append('search-group', '');
+    if (!group.isConnected) return;
+    group.replaceChildren();
+    const anchor = append('prompt', text, group);
+    if (pending) {
+      const note = append('answer', '主机仍在识别图片，当前结果可能不完整。', group);
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'refresh-images';
+      retry.textContent = '重新搜索';
+      retry.onclick = async () => {
+        if (working || sending || desk.running()) return notice('请等当前操作完成后再搜索。');
+        retry.disabled = true;
+        await command('search', { text }, group);
+        if (retry.isConnected) retry.disabled = false;
+      };
+      note.append(retry);
+    } else if (!items.length) append('answer', '没有找到匹配的笔记，试试更短的关键词。', group);
     for (const hit of items) {
-      const row = append('source', '');
+      const row = append('source', '', group);
       const path = document.createElement('strong');
       path.textContent = hit.path;
       const quote = document.createElement('p');
-      quote.textContent = hit.snippet;
+      quote.textContent = (hit.imageLines?.length ? '配图位于第 ' + hit.imageLines.join('、') + ' 行\n' : '') + hit.snippet;
       row.append(path, quote);
     }
     anchor.scrollIntoView({ block: 'start' });
@@ -327,7 +343,7 @@
   }
 
   let queue = Promise.resolve();
-  function command(op, payload = {}) {
+  function command(op, payload = {}, refreshGroup = null) {
     if (op !== 'poll' && sending && op !== 'leave') return;
     clearTimeout(timer);
     if (op !== 'poll') {
@@ -352,10 +368,10 @@
           return;
         }
         if (op === 'new') clearView();
-        if (op === 'ask' || op === 'search') {
+        if (!refreshGroup && (op === 'ask' || op === 'search')) {
           if (editor.value.trim() === payload.text) editor.value = '';
         }
-        if (result.results) showResults(result.results, payload.text);
+        if (result.results) showResults(result.results, payload.text, result.imagesPending, refreshGroup);
         render(result);
         return result;
       } catch (error) {

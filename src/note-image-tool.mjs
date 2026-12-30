@@ -106,14 +106,32 @@ function uniqueTarget(index, prompt, conversation) {
   return {};
 }
 
+function captionTerms(prompt) {
+  return [fold(prompt), ...Array.from(String(prompt).matchAll(/[“"「《]([^”"」》]{3,160})[”"」》]/gu), m => fold(m[1]))]
+    .filter(term => term.length >= 3);
+}
+
 export async function supplementImages(store, task, conversation) {
-  if (!canReadImages(store, task) || !visual.test(task.prompt)) return;
+  if (!canReadImages(store, task)) return;
   const index = store.imageText;
   const attached = task.attachments?.some(file => file.kind === 'image');
-  const { name, line, ambiguous } = uniqueTarget(index, task.prompt, attached ? null : conversation);
+  let { name, line, ambiguous } = visual.test(task.prompt)
+    ? uniqueTarget(index, task.prompt, attached ? null : conversation) : {};
   if (ambiguous) {
     task.ambiguousImages = true;
     return;
+  }
+  // A title-only question may arrive between two slides during backfill.
+  // Read around a single exact hit, retaining only matching excerpts.
+  let matchesTitle;
+  if (!name && !attached && index.status?.().running) {
+    const terms = captionTerms(task.prompt).filter(term => term.length >= 4);
+    if (!terms.length) return;
+    matchesTitle = p => p.basis === 'ocr' && terms.some(term => fold(p.quote).includes(term));
+    const matches = task.candidates.filter(item => item.passages?.some(matchesTitle));
+    if (matches.length !== 1) return;
+    name = matches[0].path;
+    line = matches[0].passages.find(matchesTitle).line;
   }
   if (!name) return;
   const current = task.candidates.find(item => item.path === name);
@@ -125,7 +143,8 @@ export async function supplementImages(store, task, conversation) {
     const result = await index.readNoteImages({ path: name, line: center, query: task.prompt.slice(0, 200) },
       AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
     signal.throwIfAborted();
-    const extra = result.items.flatMap(item => item.passage ? [item.passage] : []);
+    const extra = result.items.flatMap(({ passage }) =>
+      passage && (!matchesTitle || matchesTitle(passage)) ? [passage] : []);
     if (!index.enabled || !extra.length) return;
     const other = (current?.passages || []).filter(p => !extra.some(picture =>
       p.basis === 'ocr' && p.line === picture.line && p.imageHash === picture.imageHash));
@@ -145,8 +164,7 @@ export async function supplementImages(store, task, conversation) {
 // model's answer on its behalf or append suggestions to future message text.
 export function relatedImages(store, task, cited) {
   if (!canReadImages(store, task)) return [];
-  const mentioned = [fold(task.prompt), ...Array.from(String(task.prompt).matchAll(/[“"「《]([^”"」》]{3,160})[”"」》]/gu), m => fold(m[1]))]
-    .filter(term => term.length >= 3);
+  const mentioned = captionTerms(task.prompt);
   const identity = p => JSON.stringify([p.path, p.line, p.imageHash]);
   const checked = new Set((task.checkedImages || []).map(identity));
   const seen = new Set(Object.values(cited).map(p => p.imageHash));

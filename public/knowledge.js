@@ -1716,13 +1716,19 @@ async function runSearch(mode = 'keyword', requestedQuery = '') {
         elements.searchResults.append(searchMessage('没有找到语义相近的文件。'));
         return;
       }
-    } else if (!results.length) {
-      if (payload.imagesPending) {
+    } else {
+      // Even a successful first hit can be partial. A second slide may still
+      // be in the OCR queue when a match for the first slide is displayed.
+      if (payload.imagesPending && elements.findDialog.open) {
         waitingForImages = { query, requestId };
         void reportImages();
+        if (results.length) elements.searchResults.append(searchMessage(
+          '仍在识别图片，完成后会自动更新这次搜索。', 'knowledge-search-status'));
       }
-      renderSemanticSearchAction(query, payload.imagesPending);
-      return;
+      if (!results.length) {
+        renderSemanticSearchAction(query, payload.imagesPending);
+        return;
+      }
     }
 
     for (const result of results) renderSearchResult(result, mode);
@@ -1770,11 +1776,11 @@ async function reportImages(action) {
     ocrRefresh.hidden = !status.enabled;
     ocrRefresh.disabled = status.running;
     if (status.running) ocrTimer = setTimeout(() => reportImages(), 1400);
-    else if (action === 'disable') clearSearchResults();
+    else if (action === 'disable' || (waitingForImages && !status.enabled)) clearSearchResults();
     else if (waitingForImages) {
       const { query, requestId } = waitingForImages;
       waitingForImages = undefined;
-      if (state.searchRequestId === requestId && elements.searchInput.value.trim() === query) {
+      if (status.enabled && state.searchRequestId === requestId && elements.searchInput.value.trim() === query) {
         void runSearch('keyword', query);
       }
     }
@@ -1790,7 +1796,7 @@ elements.findDialog.addEventListener('close', () => {
   ocrRequest++;
   clearTimeout(ocrTimer);
   ocrPanel.open = false;
-  waitingForImages = undefined;
+  abortSearch();
 });
 function showSearch(query) {
   elements.findDialog.showModal();

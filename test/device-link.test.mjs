@@ -441,3 +441,20 @@ test('host can grant and revoke workspace live without switching the approved mo
   assert.equal(after.work, undefined);
   assert.equal(after.options.models[0].label, 'Approved');
 });
+
+test('a paired lookup reports partial image results and line numbers without exposing image paths', async t => {
+  const { ctx } = fixture(t);
+  let running = true;
+  ctx.store.imageText = { status: () => ({ running }) };
+  ctx.store.keywordSearch = async () => [{ path: '课件.md', snippet: '图片文字 · 演示课件',
+    passages: [2, 2, 4].map(line => ({ basis: 'ocr', line, image: 'private.png', imageHash: 'hash' })) }];
+  let time = clockStart;
+  const guest = createGuest({ context: ctx, ai: false, now: () => time });
+  t.after(() => guest.close());
+  const message = { op: 'search', text: '课件' };
+  const results = [{ path: '课件.md', snippet: '图片文字 · 演示课件', imageLines: [2, 4] }];
+  assert.deepEqual(await guest.handle(message), { imagesPending: true, results });
+  time += 900;
+  running = false;
+  assert.deepEqual(await guest.handle(message), { results });
+});

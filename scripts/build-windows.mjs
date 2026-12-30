@@ -14,7 +14,8 @@ const backend = path.join(root, 'build', 'backend');
 const prepareOnly = process.argv.includes('--prepare-only');
 const skipRuntime = process.argv.includes('--skip-runtime');
 process.env.ELECTRON_CACHE ||= path.join(root, '.local', 'electron-cache');
-process.env.ELECTRON_BUILDER_CACHE ||= path.join(root, '.local', 'electron-builder-cache');
+// Leave electron-builder's tools in their own cache. Under this package's
+// type:module scope, Node treats the CommonJS icon converter as an ES module.
 // Some build hosts have a working but severely throttled IPv6 route to npm's CDN.
 setDefaultResultOrder('ipv4first');
 

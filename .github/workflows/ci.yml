@@ -57,10 +57,9 @@ jobs:
         runner:
           - ubuntu-latest
           - windows-latest
-          # When GitHub cannot allocate a hosted Apple Silicon runner, a main
-          # push with [macos-intel] can run the same suite on an Intel Mac.
-          # Pull requests, tags, manual runs and normal pushes keep their default.
-          - ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[macos-intel]') && 'macos-26-intel' || 'macos-latest' }}
+          # A release can opt in to Intel for this generic Node test suite.
+          # This keeps desktop packaging independent of Apple Silicon queue times.
+          - ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[macos-intel]') && 'macos-26-intel' || 'macos-latest' }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1,7 +1,8 @@
 import { stageImageOcr } from './stage-image-ocr.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { setDefaultResultOrder } from 'node:dns';
@@ -26,6 +27,23 @@ async function run(command, args, cwd = root) {
     child.once('error', reject);
     child.once('exit', (code) => code === 0 ? resolve() : reject(new Error(`${path.basename(command)} exited ${code}`)));
   });
+}
+
+// Use the same downloader, local ZIP cache and checksum table as the pinned
+// electron postinstall. A warm build must not fetch SHASUMS256.txt again.
+async function windowsElectronArchive() {
+  const electron = createRequire(createRequire(import.meta.url).resolve('electron/package.json'));
+  const { downloadArtifact } = await import(pathToFileURL(electron.resolve('@electron/get')));
+  const { version } = electron('./package.json');
+  const checksums = electron('./checksums.json');
+  const expected = checksums[`electron-v${version}-win32-x64.zip`];
+  if (!/^[a-f0-9]{64}$/.test(expected)) throw new Error('Missing pinned Windows Electron checksum');
+  const zip = await downloadArtifact({
+    version, artifactName: 'electron', platform: 'win32', arch: 'x64',
+    checksums, cacheRoot: process.env.electron_config_cache,
+  });
+  if (await digest(zip) !== expected) throw new Error('Incorrect Windows Electron checksum');
+  return zip;
 }
 
 async function digest(file) {
@@ -118,8 +136,23 @@ if (prepareOnly) {
       await fs.copyFile(uninstallerPath, path.join(auditDirectory, 'SecondMind-uninstaller.exe'));
     },
   });
-  try { await build({ publish: 'never', projectDir: root, targets: Platform.WINDOWS.createTarget(['nsis'], Arch.x64), config: configuration }); }
-  finally { restoreExtraction(); }
+  let stage = 'verify Electron archive';
+  try {
+    const electronDist = await windowsElectronArchive();
+    stage = 'package Windows resources and build NSIS';
+    await build({
+      publish: 'never', projectDir: root, targets: Platform.WINDOWS.createTarget(['nsis'], Arch.x64),
+      config: { ...configuration, electronDist },
+    });
+  } catch (error) {
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      // Expose the failed phase in the public checks summary without logging
+      // URLs with query strings, command lines, local paths or the environment.
+      const code = String(error.code || error.name).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+      console.error(`::error title=Windows installer::Failed to ${stage} (${code})`);
+    }
+    throw error;
+  } finally { restoreExtraction(); }
   const files = (await fs.readdir(output)).filter((file) => /^SecondMind-.*-windows-x64-setup\.exe$/.test(file));
   if (!files.length) throw new Error('No Windows installer was produced');
   const checksums = await Promise.all(files.map(async (file) => `${await digest(path.join(output, file))}  ${file}`));

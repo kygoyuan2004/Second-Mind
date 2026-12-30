@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { verifyPackagedBackend } from '../../scripts/verify-packaged-backend.mjs';
+import { copyPackagedDependencies, verifyPackagedBackend } from '../../scripts/verify-packaged-backend.mjs';
 
 test('release guard rejects omitted dependencies and validates nested dependency bytes', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'secondmind-package-'));
@@ -14,6 +14,7 @@ test('release guard rejects omitted dependencies and validates nested dependency
     '@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe',
     'tavily-mcp/package.json', '@modelcontextprotocol/sdk/package.json',
     'outer/node_modules/inner/index.js',
+    'tr46/lib/.gitkeep', 'zlibjs/bin/.gitkeep',
   ];
   try {
     for (const filename of files) {
@@ -23,7 +24,13 @@ test('release guard rejects omitted dependencies and validates nested dependency
     }
     await fs.mkdir(packagedRoot);
     await assert.rejects(verifyPackagedBackend({ stagedRoot, packagedRoot }), /dependency missing/);
-    await fs.cp(path.join(stagedRoot, 'node_modules'), path.join(packagedRoot, 'node_modules'), { recursive: true });
+    for (const entry of ['.bin', '.package-lock.json']) {
+      await fs.writeFile(path.join(stagedRoot, 'node_modules', entry), 'build only');
+    }
+    await copyPackagedDependencies({ stagedRoot, packagedRoot });
+    for (const entry of ['.bin', '.package-lock.json']) {
+      await assert.rejects(fs.access(path.join(packagedRoot, 'node_modules', entry)), { code: 'ENOENT' });
+    }
     assert.equal((await verifyPackagedBackend({ stagedRoot, packagedRoot })).filesVerified, files.length);
     const nested = path.join(packagedRoot, 'node_modules', files.at(-1));
     await fs.writeFile(nested, 'damaged');

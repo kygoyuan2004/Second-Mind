@@ -136,4 +136,5 @@ public/study-plan/**
 !src/device-workspace.mjs
 !src/device-media.mjs
 !src/image-text.mjs
+!src/note-image-tool.mjs
 !src/image-ocr.mjs

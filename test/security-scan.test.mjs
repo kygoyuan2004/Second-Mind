@@ -88,6 +88,22 @@ test('publication scanner blocks private runtime filenames', async (t) => {
   assert.match(result.stderr, /nested\/credentials\.json: forbidden private\/runtime path/);
 });
 
+test('publication scanner checks that runtime files reach Docker and Linux packages', async (t) => {
+  const repository = await fixtureRepository(t);
+  const rules = '**\n!src/\nsrc/**\n!public/\npublic/**\n';
+  await repository.write('.dockerignore', rules);
+  await repository.write('src/lesson.mjs', 'export const ready = true;\n');
+  await repository.write('public/lesson.js', 'export const tab = 0;\n');
+  repository.track('.dockerignore', 'scripts/scan-secrets.mjs', 'src/lesson.mjs', 'public/lesson.js');
+  const result = scan(repository.root);
+  expectBlocked(result);
+  for (const name of ['src/lesson.mjs', 'public/lesson.js']) {
+    assert.ok(result.stderr.includes(name + ': runtime file missing from .dockerignore allowlist'));
+  }
+  await repository.write('.dockerignore', rules + '!src/lesson.mjs\n!public/lesson.js\n');
+  assert.equal(scan(repository.root).status, 0);
+});
+
 test('publication scanner rejects wildcard Docker context re-includes', async (t) => {
   const repository = await fixtureRepository(t);
   await repository.write('.dockerignore', '**\n!src/\n!src/**\n');

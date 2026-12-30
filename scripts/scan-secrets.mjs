@@ -61,7 +61,9 @@ const dockerignore = await fsp.readFile(path.join(root, '.dockerignore'), 'utf8'
   if (error.code === 'ENOENT') return '';
   throw error;
 });
+const runtimeFiles = new Set();
 for (const [index, sourceLine] of dockerignore.split(/\r?\n/u).entries()) {
+  if (sourceLine.trim().startsWith('!')) runtimeFiles.add(sourceLine.trim().slice(1));
   const line = sourceLine.trim();
   if (line.startsWith('!') && /[*?[\]{}]/u.test(line.slice(1))) {
     add('.dockerignore', 'wildcard build-context re-include', String(index + 1));
@@ -114,6 +116,13 @@ for (const relative of listed.stdout.split('\0').filter(Boolean)) {
   const filename = path.join(root, relative);
   const stat = await fsp.stat(filename).catch(() => null);
   if (!stat?.isFile()) continue;
+  // Linux packages copy their backend from the container. A new module can
+  // pass source tests yet be absent from both releases. Require an explicit
+  // include, leaving the default-deny Docker context intact.
+  if (dockerignore && /^(?:src|public)\/.+\.(?:m?js|py|html|css|json)$/u.test(relative)
+      && !runtimeFiles.has(relative)) {
+    add(relative, 'runtime file missing from .dockerignore allowlist');
+  }
   if (stat.size > 20 * 1024 * 1024) {
     add(relative, 'file exceeds publication scanner size limit');
     continue;
